@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, access } from 'node:fs/promises';
+import { initialPreview, reducePreview } from '../dist/web/js/app/preview-state.js';
+import { isSceneId, sceneIds, scenes } from '../dist/web/js/scenes/catalog.js';
+import { isLightMode } from '../dist/web/js/design/theme.js';
+
+test('scene and light choices are independent and immutable', () => {
+  const beach = reducePreview(initialPreview, { type: 'scene', value: 'seaside' });
+  const night = reducePreview(beach, { type: 'light', value: 'night' });
+  assert.deepEqual(night, { scene: 'seaside', light: 'night' });
+  assert.deepEqual(initialPreview, { scene: 'library', light: 'day' });
+  assert.strictEqual(reducePreview(night, { type: 'light', value: 'night' }), night);
+});
+test('catalog and theme guards reject unknown input', () => {
+  assert.deepEqual(Object.keys(scenes), [...sceneIds]);
+  assert.equal(isSceneId('seaside'), true);
+  assert.equal(isSceneId('constructor'), false);
+  assert.equal(isLightMode('night'), true);
+  assert.equal(isLightMode('dawn'), false);
+});
+test('both builds include local entries and extension requires no permissions', async () => {
+  for (const [platform, html] of [['web', 'index.html'], ['extension', 'newtab.html']]) {
+    const content = await readFile(`dist/${platform}/${html}`, 'utf8');
+    assert.ok(content.includes(`./js/platform/${platform}/main.js`));
+    assert.ok(!content.includes('__ENTRY__'));
+    for (const file of [`js/platform/${platform}/main.js`, 'styles/tokens.css', 'styles/lab.css', 'mark.svg']) await access(`dist/${platform}/${file}`);
+  }
+  const manifest = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
+  assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.chrome_url_overrides.newtab, 'newtab.html');
+  assert.equal(manifest.permissions, undefined);
+  assert.equal(manifest.host_permissions, undefined);
+});
+function luminance(hex) {
+  const channels = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+  return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+}
+const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + .05) / (Math.min(luminance(a), luminance(b)) + .05);
+test('all four visual palettes meet text contrast targets', async () => {
+  const css = await readFile('static/styles/tokens.css', 'utf8');
+  const parse = selector => {
+    const start = css.indexOf(selector + ' {');
+    assert.notEqual(start, -1, selector);
+    return Object.fromEntries([...css.slice(start, css.indexOf('}', start)).matchAll(/--([\w-]+): (#[\da-f]{6})\b/gi)].map(m => [m[1], m[2]]));
+  };
+  const base = { ...parse(':root'), ...parse('#style-lab') };
+  const sea = { ...base, ...parse('#style-lab[data-scene="seaside"]') };
+  const themes = [base, { ...base, ...parse('#style-lab[data-scene="library"][data-light="night"]') }, sea, { ...sea, ...parse('#style-lab[data-scene="seaside"][data-light="night"]') }];
+  for (const theme of themes) for (const [fg, bg] of [['ui-ink', 'space-color'], ['ui-ink', 'surface'], ['muted', 'space-color'], ['muted', 'surface'], ['ink', 'paper'], ['paper-muted', 'paper'], ['on-accent', 'accent']]) assert.ok(contrast(theme[fg], theme[bg]) >= 4.5, `${fg} / ${bg}`);
+});

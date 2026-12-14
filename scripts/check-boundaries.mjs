@@ -1,0 +1,35 @@
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import ts from 'typescript';
+
+const allowed = {
+  platform: ['platform', 'app'],
+  app: ['app', 'reader', 'scenes', 'design'],
+  reader: ['reader'], scenes: ['scenes'], design: ['design'],
+};
+const root = path.resolve('src');
+async function walk(dir) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) await walk(file);
+    else if (file.endsWith('.ts')) {
+      const layer = path.relative(root, file).split(path.sep)[0];
+      if (!Object.hasOwn(allowed, layer)) throw new Error(`Unregistered layer: ${file}`);
+      const source = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest, true);
+      function check(specifier) {
+        if (!specifier || !ts.isStringLiteralLike(specifier)) throw new Error(`Non-static import in ${file}`);
+        const name = specifier.text;
+        const target = path.relative(root, path.resolve(path.dirname(file), name)).split(path.sep)[0];
+        if (!name.startsWith('.') || !allowed[layer].includes(target)) throw new Error(`Forbidden dependency: ${layer} -> ${name} (${file})`);
+      }
+      function visit(node) {
+        if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) check(node.moduleSpecifier);
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) check(node.arguments[0]);
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+    }
+  }
+}
+await walk(root);
+console.log('Module boundaries OK');
