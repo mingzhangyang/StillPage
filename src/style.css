@@ -1,191 +1,236 @@
+/*
+ * The reader sits at the desk looking down. `.room` is the camera and `.desk`
+ * is the one tilted plane that everything rests on. All sizes derive from the
+ * height of the book, so the composition holds at any window size.
+ */
 :root {
-  --paper: #f4ebd8;
-  --ink: #302c26;
-  --ink-soft: #6b6050;
-  --book-h: clamp(440px, 76vh, 860px);
-  --book-w: min(94vw, calc(var(--book-h) * 1.5));
+  --room-h: max(100vh, 560px);
+  --tilt: 30deg;
+  --book-h: min(calc(var(--room-h) * 0.87), 1050px);
+  --book-w: min(82vw, calc(var(--book-h) * 1.36));
   --page-w: calc(var(--book-w) / 2);
   --pad-top: calc(var(--book-h) * 0.105);
   --pad-bottom: calc(var(--book-h) * 0.1);
-  --pad-outer: calc(var(--page-w) * 0.105);
+  --pad-outer: calc(var(--page-w) * 0.1);
   --pad-inner: calc(var(--page-w) * 0.115);
+  --paper: #f4ebd8;
+  --ink: #2b2721;
+  --ink-soft: #655a4a;
 }
 
 * { box-sizing: border-box; margin: 0; }
 
 html { background: #1c130d; }
 
-body {
-  min-height: 100vh;
-  overflow-x: hidden;
-}
+i { font-style: normal; }
 
-/* ---------- Library scene ---------- */
-
-.scene {
-  position: fixed;
-  inset: 0;
+.room {
+  position: relative;
+  height: var(--room-h);
   overflow: hidden;
-  pointer-events: none;
+  perspective: calc(var(--book-h) * 2.8);
+  perspective-origin: 50% 54%;
 }
+
+/* ---------- Across the room ---------- */
 
 .shelves {
   position: absolute;
-  inset: -12px -12px 62%;
-  filter: blur(3px) brightness(0.72);
+  inset: -12px -12px 76%;
+  filter: blur(5px) brightness(0.6);
 }
 
 .shelves svg { display: block; width: 100%; height: 100%; }
 
+/* ---------- Desk ---------- */
+
 .desk {
   position: absolute;
-  inset: 37% 0 0;
-  overflow: hidden;
-  perspective: 900px;
-  perspective-origin: 50% 0;
-  background: #4a2f1f;
-  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.7);
+  left: 50%;
+  top: 54%;
+  transform: rotateX(var(--tilt));
+  transform-style: preserve-3d;
 }
 
-.grain {
+/* The far edge of the desk sits just beyond the book. */
+.wood {
   position: absolute;
-  inset: 0 -60% -60%;
-  transform: rotateX(38deg);
-  transform-origin: 50% 0;
+  left: -110vw;
+  width: 220vw;
+  top: calc(var(--book-h) * -0.635);
+  height: calc(var(--book-h) * 1.6);
+  border-top: 3px solid #96704e;
   background:
+    linear-gradient(rgb(20 9 3 / 0.45), transparent 12%),
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='600'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .16' numOctaves='4' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .05 0 0 0 0 .02 1.7 0 0 0 -.55'/%3E%3C/filter%3E%3Crect width='900' height='600' filter='url(%23g)'/%3E%3C/svg%3E"),
-    linear-gradient(#5b3b27, #744d34 60%, #5f3f2a);
+    linear-gradient(#6d4730, #7a5238 60%, #62412b);
 }
 
-.lamp {
-  --u: clamp(5px, 0.8vh, 9px);
+.blotter {
   position: absolute;
-  left: max(3vw, calc(50% - var(--book-w) / 2 - var(--u) * 21));
-  top: calc(41% - var(--u) * 27);
-  width: calc(var(--u) * 24);
-  height: calc(var(--u) * 30);
+  left: calc(var(--book-w) * -0.575);
+  width: calc(var(--book-w) * 1.15);
+  top: calc(var(--book-h) * -0.555);
+  height: calc(var(--book-h) * 1.11);
+  border-radius: 10px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .34 0 0 0 0 .2 .22 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E"), linear-gradient(100deg, #3f5748, #2c4136 55%, #1f3128);
+  box-shadow:
+    inset 0 0 0 9px #2a3e33,
+    inset 0 0 0 10.5px rgb(196 160 96 / 0.55),
+    3px 5px 7px rgb(0 0 0 / 0.55);
 }
 
-.lamp .shade {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 30%;
-  border-radius: 45% 45% 12% 12% / 90% 90% 14% 14%;
-  background:
-    linear-gradient(transparent 88%, #d8b66d 88%),
-    radial-gradient(ellipse at 50% 100%, #bfe0a2, #3f7a55 45%, #1b4430 90%);
-  box-shadow: 0 10px 60px 8px rgb(255 214 140 / 0.45);
-}
+/* ---------- Things on the desk ---------- */
 
-.lamp .stem {
-  position: absolute;
-  left: 48%;
-  top: 30%;
-  width: 4%;
-  height: 64%;
-  background: linear-gradient(90deg, #5d451d, #e2c27c 45%, #6a4f22);
-}
+.props, .prop { position: absolute; transform-style: preserve-3d; }
+.props { font-size: calc(var(--book-h) / 100); }
+.prop i { position: absolute; }
 
-.lamp .base {
-  position: absolute;
-  left: 26%;
-  bottom: 0;
-  width: 48%;
-  height: 10%;
+.disc {
+  left: calc(var(--r) * -1);
+  top: calc(var(--r) * -1);
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 45% 25%, #ecd08d, #967336 50%, #4c3816);
-  box-shadow: 4px 10px 16px rgb(0 0 0 / 0.6);
 }
 
-.light {
+.lamp { transform: translate3d(calc(var(--book-w) * -0.5 - 9em), -53em, 0); }
+
+.cup { transform: translate3d(calc(var(--book-w) * 0.5 + 15em), -33em, 0); }
+
+.cup .shadow {
+  left: -5em;
+  top: -5em;
+  width: 17em;
+  height: 15em;
+  border-radius: 50%;
+  background: rgb(10 5 2 / 0.7);
+  filter: blur(1.2em);
+}
+
+.cup .steam {
+  left: -4em;
+  bottom: 0;
+  width: 8em;
+  height: 16em;
+  transform: translateZ(9em);
+}
+
+.cup .steam::before,
+.cup .steam::after {
+  content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 30%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 244 224 / 0.3), transparent);
+  filter: blur(0.6em);
+  animation: steam 7s linear infinite;
+}
+
+.cup .steam::after { animation-delay: -3.5s; }
+
+@keyframes steam {
+  from { transform: translate(0, 35%) scale(0.6, 0.5); opacity: 0; }
+  35% { transform: translate(-12%, 10%) scale(0.9, 0.8); opacity: 1; }
+  to { transform: translate(22%, -30%) scale(1.5, 1.1); opacity: 0; }
+}
+
+.notebook {
+  left: calc(var(--book-w) * -0.5 - 36em);
+  top: -14em;
+  width: 27em;
+  height: 38em;
+  border-radius: 0.6em 1em 1em 0.6em;
+  transform: rotate(-9deg);
+  background: linear-gradient(90deg, #2b1a12 7%, #150b06 8%, #6b3d28 10%, #54301f);
+  box-shadow: 0.25em 0.3em 0 #d9c9a8, 0.5em 0.6em 0 #a89573, 0.7em 0.8em 0 #3a2116, 1.6em 2em 2.4em rgb(0 0 0 / 0.65);
+}
+
+.notebook .pen {
+  left: 15em;
+  top: 3em;
+  width: 1.5em;
+  height: 27em;
+  border-radius: 0.7em 0.7em 0.75em 0.75em / 1em 1em 5em 5em;
+  transform: rotate(14deg);
   background:
-    radial-gradient(ellipse 60% 65% at 38% 45%, rgb(255 205 125 / 0.26), transparent),
-    radial-gradient(ellipse 85% 85% at 48% 55%, transparent 45%, rgb(12 6 2 / 0.75));
+    linear-gradient(transparent 38%, #d3b06a 38% 40%, transparent 40% 90%, #d3b06a 90%),
+    linear-gradient(90deg, #0d1512, #5c6f66 32%, #17231e 55%, #070b09);
+  box-shadow: 0.7em 0.8em 0.8em rgb(0 0 0 / 0.6);
 }
 
 /* ---------- Book ---------- */
 
-main {
-  position: relative;
-  display: grid;
-  place-items: end center;
-  min-height: 100vh;
-  padding: 24px 0 max(28px, 5vh);
-  perspective: 2200px;
-}
-
 .book {
-  position: relative;
+  position: absolute;
+  left: calc(var(--book-w) / -2);
+  top: calc(var(--book-h) / -2);
   width: var(--book-w);
   height: var(--book-h);
-  color: var(--ink);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(17px, calc(var(--book-h) * 0.0262), 21px);
-  line-height: 1.62;
-  transform: rotateX(5deg);
-  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
 }
 
-.book:lang(zh) {
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
-  line-height: 1.85;
+.book > * { position: absolute; }
+
+.book-shadow {
+  inset: 1% -2.5% -2.5% -0.5%;
+  border-radius: 12px;
+  background: rgb(6 3 1 / 0.8);
+  filter: blur(14px);
 }
 
 .cover {
-  position: absolute;
-  z-index: -1;
-  inset: -5px -13px -15px;
+  inset: -0.6% -1.3% -1.1%;
   border-radius: 7px;
-  background: linear-gradient(90deg, #3a2018, #5c3426 3%, #4a291e 48%, #1f100b 50%, #4a291e 52%, #5c3426 97%, #2f1912);
-  box-shadow:
-    0 3px 4px rgb(0 0 0 / 0.6),
-    10px 22px 30px rgb(0 0 0 / 0.55),
-    24px 44px 80px rgb(0 0 0 / 0.5);
+  background: linear-gradient(90deg, #6a3d2c, #4a291e 48%, #1f100b 50%, #4a291e 52%, #3d2118);
+  box-shadow: inset 0 0 0 1px rgb(255 190 140 / 0.14), 0 2px 0 #26130c, 2px 4px 5px rgb(0 0 0 / 0.7);
 }
 
+.pages {
+  inset: 0;
+  font-size: calc(var(--book-h) / 100);
+  transform-style: preserve-3d;
+}
+
+.leaf, .paper { position: absolute; top: 0; bottom: 0; width: 50%; }
+.left { left: 0; }
+.right { right: 0; }
+.leaf { background: #eadfc6; }
+.leaf.dark { background: #ab9774; }
+
 .paper {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 50%;
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .34 0 0 0 0 .2 .22 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E");
   background-color: var(--paper);
 }
 
-/* The page block: the edges of the leaves beneath the open spread. */
-.paper::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 3px 0 -9px;
-  border-radius: inherit;
-  background: repeating-linear-gradient(#e9dcc1 0 1px, #b9a684 1px 2px);
-}
-
 .paper.left {
-  left: 0;
-  border-radius: 4px 0 0 5px;
-  box-shadow: inset 1px 0 #fffaf0;
   background-image:
-    linear-gradient(90deg, transparent 62%, rgb(120 90 50 / 0.07) 80%, rgb(80 55 30 / 0.2) 94%, rgb(45 28 14 / 0.52)),
-    linear-gradient(90deg, rgb(255 236 196 / 0.35), transparent 40%),
+    linear-gradient(90deg, transparent 52%, rgb(120 90 50 / 0.08) 74%, rgb(80 55 30 / 0.24) 92%, rgb(45 28 14 / 0.6)),
+    linear-gradient(90deg, rgb(120 85 45 / 0.12), rgb(255 246 220 / 0.55) 22%, transparent 50%),
     var(--fibre);
 }
 
+/* The lamp stands to the left, so this page catches its light past the spine. */
 .paper.right {
-  right: 0;
-  border-radius: 0 4px 5px 0;
   background-image:
-    linear-gradient(270deg, transparent 66%, rgb(255 252 240 / 0.5) 84%, rgb(110 80 45 / 0.12) 94%, rgb(45 28 14 / 0.45)),
-    linear-gradient(270deg, rgb(120 85 45 / 0.14), transparent 30%),
+    linear-gradient(270deg, transparent 60%, rgb(255 250 232 / 0.6) 80%, rgb(110 80 45 / 0.16) 93%, rgb(45 28 14 / 0.5)),
+    linear-gradient(270deg, rgb(110 78 42 / 0.26), transparent 45%),
     var(--fibre);
 }
 
-.paper { --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .34 0 0 0 0 .2 .22 0 0 0 -.05'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)'/%3E%3C/svg%3E"); }
+.print {
+  inset: 0;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(17px, calc(var(--book-h) * 0.0255), 25px);
+  line-height: 1.62;
+  transform: translateZ(calc(var(--book-h) * 0.0305));
+}
 
-.paper.left::before { left: -7px; }
-.paper.right::before { right: -7px; }
+.print:lang(zh) {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
+  line-height: 1.85;
+}
 
 /*
  * The text flows through two columns, one per page. Whatever does not fit is
@@ -241,25 +286,39 @@ main {
 
 ::selection { background: rgb(166 138 88 / 0.4); }
 
-/* ---------- Narrow screens: one page, with the other out of view ---------- */
+/* ---------- Lamplight over everything ---------- */
 
-@media (max-width: 860px) {
+.light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 55% 60% at 22% 22%, rgb(255 208 130 / 0.3), transparent),
+    radial-gradient(ellipse 95% 110% at 46% 52%, transparent 45%, rgb(10 5 2 / 0.7));
+}
+
+/* ---------- Narrow screens: lean in to a single page ---------- */
+
+@media (max-width: 960px) {
   :root {
-    --book-w: min(90vw, 600px);
-    --book-h: clamp(440px, 78vh, 860px);
+    --tilt: 25deg;
+    --book-w: min(84vw, calc(var(--book-h) * 0.74));
     --page-w: var(--book-w);
-    --pad-outer: calc(var(--page-w) * 0.085);
-    --pad-inner: calc(var(--page-w) * 0.085);
+    --pad-outer: calc(var(--page-w) * 0.08);
+    --pad-inner: calc(var(--page-w) * 0.09);
   }
 
-  .lamp, .paper.left, .running.right, .folio.right { display: none; }
-  .cover { background: linear-gradient(90deg, #1f100b, #4a291e 4%, #5c3426 97%, #2f1912); }
-  .paper.right { width: 100%; }
-  .text { columns: 1; }
-  .running.left { left: var(--pad-inner); }
-  .folio.left { left: var(--pad-inner); }
+  .leaf.left, .paper.left, .running.right, .folio.right { display: none; }
+  .leaf.right, .paper.right { width: 100%; }
+  .cover { background: linear-gradient(90deg, #1f100b, #5c3426 4%, #3d2118); }
+  .text { columns: 1; inset-inline: var(--pad-inner) var(--pad-outer); }
+  .running.left, .folio.left { left: var(--pad-inner); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cup .steam { display: none; }
 }
 
 @media (forced-colors: active) {
-  .scene, .cover, .paper { display: none; }
+  .shelves, .props, .wood, .blotter, .cover, .pages, .book-shadow, .light { display: none; }
 }

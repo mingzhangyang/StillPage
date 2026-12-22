@@ -1,4 +1,5 @@
 import { passages, type Passage } from './passages';
+import { drawPages, drawProps } from './desk';
 import { drawShelves } from './shelves';
 
 /** One passage per local calendar day; `?p=<id>` opens a specific one. */
@@ -40,3 +41,5 @@ if (!passage.midChapter) {
 byId('text').append(...passage.paragraphs.map(paragraph));
 
 document.querySelector('.shelves')!.innerHTML = drawShelves();
+document.querySelector('.props')!.innerHTML = drawProps();
+document.querySelector('.pages')!.innerHTML = drawPages();

@@ -9,23 +9,26 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div class="scene" aria-hidden="true">
-      <div class="shelves"></div>
-      <div class="desk"><div class="grain"></div></div>
-      <div class="lamp"><div class="shade"></div><div class="stem"></div><div class="base"></div></div>
-      <div class="light"></div>
-    </div>
-    <main>
-      <article class="book">
-        <div class="cover" aria-hidden="true"></div>
-        <div class="paper left" aria-hidden="true"></div>
-        <div class="paper right" aria-hidden="true"></div>
-        <p class="running left" id="book-title"></p>
-        <p class="running right" id="running-heading" aria-hidden="true"></p>
-        <div class="text" id="text"></div>
-        <p class="folio left" id="folio-left" aria-hidden="true"></p>
-        <p class="folio right" id="folio-right" aria-hidden="true"></p>
-      </article>
+    <main class="room">
+      <div class="shelves" aria-hidden="true"></div>
+      <div class="desk">
+        <div class="wood" aria-hidden="true"></div>
+        <div class="blotter" aria-hidden="true"></div>
+        <div class="props" aria-hidden="true"></div>
+        <article class="book">
+          <div class="book-shadow" aria-hidden="true"></div>
+          <div class="cover" aria-hidden="true"></div>
+          <div class="pages" aria-hidden="true"></div>
+          <div class="print">
+            <p class="running left" id="book-title"></p>
+            <p class="running right" id="running-heading" aria-hidden="true"></p>
+            <div class="text" id="text"></div>
+            <p class="folio left" id="folio-left" aria-hidden="true"></p>
+            <p class="folio right" id="folio-right" aria-hidden="true"></p>
+          </div>
+        </article>
+      </div>
+      <div class="light" aria-hidden="true"></div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
