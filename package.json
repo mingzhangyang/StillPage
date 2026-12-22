@@ -1,19 +1,26 @@
 {
   "name": "stillpage",
-  "private": true,
   "version": "0.1.0",
+  "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
-    "preview": "vite preview"
-  },
-  "devDependencies": {
-    "@types/three": "^0.188.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "preview": "vite preview",
+    "dev:atelier": "npm run build:atelier && node scripts/serve.mjs",
+    "build:atelier": "node scripts/build.mjs",
+    "check": "tsc --noEmit && tsc -p tsconfig.atelier.json --noEmit && node scripts/check-boundaries.mjs",
+    "test": "npm run check && npm run build && npm run build:atelier && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "5.8.3",
+    "vite": "^8.4.5"
   }
 }

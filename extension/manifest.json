@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "StillPage - Design preview",
+  "version": "0.0.1",
+  "description": "Pre-R1 design specimen, not a functional reader.",
+  "chrome_url_overrides": { "newtab": "newtab.html" }
+}

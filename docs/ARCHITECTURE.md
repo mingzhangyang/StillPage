@@ -1,0 +1,79 @@
+# StillPage · Modular Foundation 01
+
+> **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/passages.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web` 与 `dist/extension`。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
+
+状态：Pre-R1。先搭牢边界，再实现功能。与 DESIGN.md 一致，首发不需要后端、运行时 AI 或完整 3D。此阶段实际提供可运行的视觉实验台和可验证的依赖边界，不创建空壳分页器、假数据库或伪完成的功能。
+
+## 1. 技术决策
+
+采用严格 TypeScript + 原生 ES Modules + DOM/CSS，Node 22（.nvmrc 精确到已验证的 22.16.0），TypeScript 5.8.3 精确锁定。初始只有一个开发依赖，没有运行时依赖、UI 框架或 bundler。DESIGN.md 提议 Vite，但目前无复杂资源图/热更新需求，先由 tsc 和小型 Node 构建脚本产出两份静态包；后续有明确需求可引入 Vite，不改变模块契约。Node 内置 test runner 足够覆盖基础逻辑，之后再按真实需求增加浏览器测试依赖。
+
+## 2. 文件布局
+
+```text
+src/
+  app/                 # 组合根与视觉实验台状态/生命周期
+    preview-state.ts
+    style-lab.ts
+  design/              # 视觉主题类型和纯契约
+    theme.ts
+  scenes/              # 场景目录与纯数据，后续独立渲染器
+    catalog.ts
+  reader/              # 内容相对阅读锚点、视角类型
+    model.ts
+  platform/
+    web/main.ts
+    extension/main.ts
+static/
+  index.html            # 共享实验台 HTML，构建时注入平台入口
+  mark.svg
+  styles/
+    tokens.css          # 色彩/排版/间距/动效语义令牌
+    lab.css             # 实验台样式，不等同 Reader UI
+extension/manifest.json
+scripts/               # 构建、本地预览、模块边界检查
+tests/                 # node:test，测试输出包与视觉契约
+```
+
+后续按 DESIGN.md 中真实需求引入 reader/pagination、reader/rendering、reader/page-turn、scenes/rendering、storage、library、audio、ui。禁止仅为了满足目录树而创建空文件或抽象工厂。新增顶层模块时先定义职责并更新边界检查规则。
+
+## 3. 依赖方向（当前强制）
+
+| 源 | 可依赖 |
+| --- | --- |
+| platform | platform, app |
+| app | app, reader, scenes, design |
+| reader | reader |
+| scenes | scenes |
+| design | design |
+
+具体的 Web / Chrome API 未来留在平台适配器；DOM 由 app 组合和未来 rendering 层持有，纯数据与计算模块不得操作 DOM、存储、时间或音频副作用。reader 不知道具体场景；scenes 不知道书籍内容及进度；design 不调用 app。共享类型不因方便随意移入 app。预览 reducer 无副作用、只处理已校验动作，UI 数据属性来自唯一状态，mount 返回取消监听的函数。
+
+scripts/check-boundaries.mjs 使用 TypeScript AST 检查静态 import/export 和动态 import 的字面量路径，阻止越层与外部依赖。它不是完整的安全沙箱或循环依赖检测器；后续若引入新依赖、别名或新模块，须显式调整规则。扩展入口和 Web 入口共享 app，而非复制业务。未来存储采用独立端口+适配器，在需要时建立契约及测试；不提前模拟读写或保存用户数据。
+
+## 4. 构建与运行
+
+```sh
+nvm use
+npm ci
+npm test
+npm run dev
+```
+
+npm test = strict typecheck + dependency check + clean dual build + Node tests。npm run build 生成 dist/web/index.html 与 dist/extension/newtab.html 和 Manifest V3；所有 JS、CSS 和 SVG 都在包内，两个入口使用同一个实验台。可在 Chrome 开发者模式手动加载 dist/extension；它是内部预览，会替换新标签页，不是正式扩展，当前无浏览器权限、网络调用、注册或本地数据写入。Web 与扩展的真正阅读和持久化在 R1/R2/R5 实现。
+
+npm run dev 仅监听本机 127.0.0.1:4173；不是生产服务。修改源文件后需重新构建/启动，不提供热更新。dist 和 node_modules 不提交。npm ci 需要 npm registry 或本地缓存。
+
+## 5. R1 进入条件
+
+- [x] 视觉语言与两场景美术规范、色板、字体、动效、制作验收流程。
+- [x] 品牌矢量、语义 CSS 令牌、可运行 Design Atelier。
+- [x] 严格类型约束、模块边界检查、共享入口、独立双构建与基础测试。
+- [ ] 在普通 Chrome 浏览器人工确认四主题切换、键盘焦点、1440×900 / 390×844 布局与扩展加载。执行环境的 localhost 浏览器导航受管理员限制，不能宣称浏览器交互已通过。
+- [ ] R1 正式美术素材和真实书页黄金帧（R1 任务，不属于本次基础）。
+
+本地测试使用 Node 22.16.0 和已安装 TypeScript 5.8.3，运行 npm test：4 项 Node 测试通过，覆盖状态纯度、目录与主题守卫、双构建完整性和四主题文字对比度。容器 DNS 无法访问 GitHub/npm，未执行联网 npm ci；锁文件采用 npm registry 公开版本的完整性值。正式浏览器与真实资产验证仍需补齐。
+
+## 6. 下一阶段
+
+R1a：把真实 Reader 与 Design Atelier 分开，保持可独立复查的实验台；重用主题令牌、场景契约、平台入口。R1b：按 VISUAL_LANGUAGE.md 制作第一套图书馆分层素材；R1c：DOM 书面与纸张几何；R1d：响应式、专注视角和黄金截图。R2 才实现分页、翻页、阅读锚点的持久化及多标签一致性，不在 R1 前臆造其实现。

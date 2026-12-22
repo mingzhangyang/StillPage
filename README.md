@@ -12,7 +12,8 @@ StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是�
 ```sh
 npm install
 npm run dev      # development server
-npm run build    # type-check and build to dist/
+npm run build    # type-check and build to dist/app
+npm test         # types, module boundaries, both builds, unit tests
 ```
 
 ## Looking around / 环顾
@@ -35,6 +36,15 @@ Passages live in [`src/passages.ts`](src/passages.ts). They are public-domain te
 ## Artwork / 素材
 
 The books, armchair, tea cup, clock, spectacles, vase, painting, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted. The room, desk, bookcases, lamp and open book are built in code under `src/room/`.
+
+## Design atelier / 设计实验台
+
+An internal specimen of palettes, type and the brand mark, separate from the product. Run it with `npm run dev:atelier`. `extension/` currently packages the atelier, not the library.
+
+内部使用的配色、字体与标志样本，与产品分开。`extension/` 目前打包的是实验台，还不是图书馆。
+
+- [Visual language / 视觉语言](docs/VISUAL_LANGUAGE.md)
+- [Architecture / 模块化基础](docs/ARCHITECTURE.md)
 
 ## Status / 状态
 
