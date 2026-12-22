@@ -30,6 +30,13 @@ export async function buildRoom(renderer: THREE.WebGLRenderer): Promise<THREE.Sc
     if (color) texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   };
+  const models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // By default embedded images are fetched from blob: URLs, which a strict
+  // content security policy blocks. Loading them as plain images is allowed.
+  models.register((parser) => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
+    return { name: 'plain-images' };
+  });
   const [desk, deskNormal, deskRough, wood, woodNormal, floor, leatherNormal, view, objects] = await Promise.all([
     load('desk.webp', true),
     load('desk-normal.webp', false),
@@ -39,7 +46,7 @@ export async function buildRoom(renderer: THREE.WebGLRenderer): Promise<THREE.Sc
     load('floor.webp', true),
     load('leather-normal.webp', false),
     load('view.webp', true),
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${base}objects.glb`),
+    models.loadAsync(`${base}objects.glb`),
   ]);
 
   const std = (options: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(options);
