@@ -39,8 +39,17 @@ if (!passage.midChapter) {
 }
 byId('text').append(...passage.paragraphs.map(paragraph));
 
+/** A tab opened in the background waits, instead of building a room nobody sees. */
+function whenVisible(): Promise<void> {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise((resolve) =>
+    document.addEventListener('visibilitychange', () => resolve(), { once: true }),
+  );
+}
+
 // Without WebGL, or if the room fails to load, the page is still there to read.
-import('./room')
+whenVisible()
+  .then(() => import('./room'))
   .then(({ enterRoom }) =>
     enterRoom(byId('room') as HTMLCanvasElement, print, byId('look') as HTMLButtonElement),
   )

@@ -34,8 +34,12 @@ body::after {
 /* Keeps the off-screen part of the spread from widening the page on phones. */
 main { position: fixed; inset: 0; overflow: clip; }
 
-#room, .print { transition: opacity 0.9s ease; }
-.loading #room, .loading .print, .loading #look, .loading .hint { opacity: 0; }
+#room { transition: opacity 0.9s ease; }
+.loading #room, .loading:not(.placed) .print, .loading #look, .loading .hint { opacity: 0; }
+
+/* Until the room is ready the text lies on a plain sheet. */
+.print { transition: background-color 0.9s ease; }
+.loading .print { background-color: #e9dcc4; }
 
 /* ---------- The printed text ---------- */
 
@@ -178,6 +182,9 @@ body:not(.loading) .hint { animation: hint 6s ease 1s; }
 
 .flat .print {
   position: static;
+  /* Undo any placement on the 3D page. */
+  transform: none !important;
+  visibility: visible !important;
   width: min(680px, 100%);
   height: auto;
   min-height: 100vh;
