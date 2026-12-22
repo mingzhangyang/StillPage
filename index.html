@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#1c130d" />
+    <title>StillPage · 静页</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="scene" aria-hidden="true">
+      <div class="shelves"></div>
+      <div class="desk"><div class="grain"></div></div>
+      <div class="lamp"><div class="shade"></div><div class="stem"></div><div class="base"></div></div>
+      <div class="light"></div>
+    </div>
+    <main>
+      <article class="book">
+        <div class="cover" aria-hidden="true"></div>
+        <div class="paper left" aria-hidden="true"></div>
+        <div class="paper right" aria-hidden="true"></div>
+        <p class="running left" id="book-title"></p>
+        <p class="running right" id="running-heading" aria-hidden="true"></p>
+        <div class="text" id="text"></div>
+        <p class="folio left" id="folio-left" aria-hidden="true"></p>
+        <p class="folio right" id="folio-right" aria-hidden="true"></p>
+      </article>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

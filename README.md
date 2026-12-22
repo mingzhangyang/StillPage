@@ -3,35 +3,33 @@
 > A little world between pages.  
 > 书页之间，自有一方天地。
 
-StillPage is an immersive reading space for the web and Chrome new tabs. Open a tab, return to your own quiet world, and continue reading a book that feels physical.
+StillPage is a quiet place to land: an open book on a library desk, with a real page you can read. It is not an e-reader. There is no page turning, progress tracking or library to manage.
 
-StillPage 是一个沉浸式阅读空间。每次打开新标签页，便回到熟悉的图书馆或海边，继续翻阅上一次读到的那本书。
+StillPage 是一方安静的空间：图书馆的书桌上摊开着一本书，书页上是真实可读的文字。它不是阅读器，不翻页、不记录进度，也不需要管理藏书。
 
-## Experience / 核心体验
+## Run / 运行
 
-- **Library / 图书馆** — warm wood, bookshelves, a reading lamp and quiet atmosphere.
-- **Seaside / 沙滩** — soft daylight, ocean waves and a peaceful reading spot.
-- **Living book / 实体书** — readable, selectable text, paper texture, realistic page turns and persistent reading position.
-- **Immersive & focus views / 沉浸与专注视角** — responsive reading with minimal interface chrome.
-- **Local-first / 本地优先** — no account required; offline-friendly reading and private personal books.
-- **Web + Chrome New Tab** — a shared reader and scene engine, with separate platform builds.
+```sh
+npm install
+npm run dev      # development server
+npm run build    # type-check and build to dist/
+```
 
-## Design & development
+A different passage is shown each day. Open a specific one with `?p=<id>`: `xue-er`, `walden`, `wei-zheng` or `pride-and-prejudice`.
 
-The initial [product and technical design specification](docs/DESIGN.md) describes the visual direction, two launch scenes, book rendering and pagination, accessibility, local storage, Chrome extension, security, performance targets and acceptance criteria.
+每天展示一段不同的内容，也可以用 `?p=<id>` 指定。
 
-完整中文设计文档：[docs/DESIGN.md](docs/DESIGN.md)。
+## Content / 内容
 
-| Milestone | Scope |
-| --- | --- |
-| R1 | Library scene, static physical book and responsive reading |
-| R2 | Pagination, page turns and reading-position persistence |
-| R3 | Seaside scene, lighting, ambience and sound |
-| R4 | Personal library, licensed books and imports |
-| R5 | Chrome new tab extension, offline and performance |
-| R6 | Notes, excerpts and reading postcards |
-| R7 | Additional scenes and optional sync |
+Passages live in [`src/passages.ts`](src/passages.ts). They are public-domain texts taken from Project Gutenberg, with the source of each recorded alongside it. The Chinese passages were converted to simplified characters. Page numbers are decorative.
 
-**Status:** Design stage. Application code, final artwork, distributable books and extension are not yet implemented. Technical choices and performance budgets will be validated in prototypes.
+## Status / 状态
 
-Design baseline: 2026-12-14.
+| Step | Scope | |
+| --- | --- | --- |
+| 1 | Library scene and open book | Done, with placeholder artwork drawn in CSS and SVG |
+| 2 | Final artwork | Planned |
+| 3 | Seaside scene, time of day | Planned |
+| 4 | Chrome new tab extension | Planned |
+
+Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).
