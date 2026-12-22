@@ -1,5 +1,7 @@
 # StillPage · Modular Foundation 01
 
+> **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/passages.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web` 与 `dist/extension`。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
+
 状态：Pre-R1。先搭牢边界，再实现功能。与 DESIGN.md 一致，首发不需要后端、运行时 AI 或完整 3D。此阶段实际提供可运行的视觉实验台和可验证的依赖边界，不创建空壳分页器、假数据库或伪完成的功能。
 
 ## 1. 技术决策

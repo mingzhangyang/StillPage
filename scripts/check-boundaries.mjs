@@ -3,23 +3,29 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const allowed = {
+  // The reading room: src/main.ts composes the text and the 3D scene.
+  main: ['passages', 'room'], passages: ['passages'], room: ['room'],
+  // The design atelier.
   platform: ['platform', 'app'],
   app: ['app', 'reader', 'scenes', 'design'],
   reader: ['reader'], scenes: ['scenes'], design: ['design'],
 };
+const externals = { room: ['three'] };
 const root = path.resolve('src');
+const layerOf = file => path.relative(root, file).split(path.sep)[0].replace(/\.ts$/, '');
 async function walk(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) await walk(file);
     else if (file.endsWith('.ts')) {
-      const layer = path.relative(root, file).split(path.sep)[0];
+      const layer = layerOf(file);
       if (!Object.hasOwn(allowed, layer)) throw new Error(`Unregistered layer: ${file}`);
       const source = ts.createSourceFile(file, await readFile(file, 'utf8'), ts.ScriptTarget.Latest, true);
       function check(specifier) {
         if (!specifier || !ts.isStringLiteralLike(specifier)) throw new Error(`Non-static import in ${file}`);
         const name = specifier.text;
-        const target = path.relative(root, path.resolve(path.dirname(file), name)).split(path.sep)[0];
+        if (externals[layer]?.includes(name.split('/')[0])) return;
+        const target = layerOf(path.resolve(path.dirname(file), name));
         if (!name.startsWith('.') || !allowed[layer].includes(target)) throw new Error(`Forbidden dependency: ${layer} -> ${name} (${file})`);
       }
       function visit(node) {

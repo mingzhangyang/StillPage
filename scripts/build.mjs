@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-await rm('dist', { recursive: true, force: true });
-execFileSync(process.execPath, [fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url))], { stdio: 'inherit' });
+for (const dir of ['.compiled', 'web', 'extension']) await rm(`dist/${dir}`, { recursive: true, force: true });
+execFileSync(process.execPath, [fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url)), '-p', 'tsconfig.atelier.json'], { stdio: 'inherit' });
 const template = await readFile('static/index.html', 'utf8');
 for (const [platform, html] of [['web', 'index.html'], ['extension', 'newtab.html']]) {
   const out = `dist/${platform}`;

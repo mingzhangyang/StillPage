@@ -1,0 +1,190 @@
+* { box-sizing: border-box; margin: 0; }
+
+html { background: #120b07; }
+
+body {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
+
+#room {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A gentle photographic grade. */
+#room { filter: contrast(1.1) saturate(1.08); }
+
+/* Lens fall-off towards the corners. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 80% at 50% 50%, transparent 55%, rgb(8 4 1 / 0.5));
+}
+
+/* Keeps the off-screen part of the spread from widening the page on phones. */
+main { position: fixed; inset: 0; overflow: clip; }
+
+#room, .print { transition: opacity 0.9s ease; }
+.loading #room, .loading .print, .loading #look, .loading .hint { opacity: 0; }
+
+/* ---------- The printed text ---------- */
+
+/*
+ * One open spread, in its own flat coordinates. room/print.ts projects it onto
+ * the page of the 3D book; the size here must match PRINT there.
+ */
+.print {
+  --type: 20px;
+  --outer: 58px;
+  --inner: 62px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1120px;
+  height: 800px;
+  transform-origin: 0 0;
+  color: #2a241c;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: var(--type);
+  line-height: 1.62;
+}
+
+.print:lang(zh) {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
+  line-height: 1.8;
+}
+
+/*
+ * The text flows through two columns, one per page. Whatever does not fit is
+ * cut at a whole line, the way any open spread stops mid-chapter. `clip`
+ * (unlike `hidden`) also prevents find-in-page from scrolling the book.
+ */
+.text {
+  position: absolute;
+  inset: 84px var(--outer) 76px;
+  overflow: clip;
+  columns: 2;
+  column-gap: calc(var(--inner) * 2);
+  column-fill: auto;
+  text-align: justify;
+  hyphens: auto;
+  orphans: 1;
+  widows: 1;
+  cursor: text;
+}
+
+.text h1 {
+  margin: 1.1em 0 1.4em;
+  font-size: 1.35em;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  hyphens: none;
+}
+
+.text p { text-indent: 1.4em; }
+.text h1 + p { text-indent: 0; }
+.text:lang(zh) h1 { letter-spacing: 0.25em; text-indent: 0.25em; }
+.text:lang(zh) p { text-indent: 2em; }
+
+.running,
+.folio {
+  position: absolute;
+  width: calc(560px - var(--outer) - var(--inner));
+  overflow: hidden;
+  color: #655a4a;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.running { top: 36px; font-style: italic; }
+.running:lang(zh) { font-style: normal; letter-spacing: 0.2em; }
+.folio { bottom: 32px; }
+.running.left, .folio.left { left: var(--outer); }
+.running.right, .folio.right { right: var(--outer); }
+
+::selection { background: rgb(166 138 88 / 0.4); }
+
+/* ---------- Controls ---------- */
+
+#look {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgb(255 232 196 / 0.28);
+  border-radius: 22px;
+  background: rgb(24 14 8 / 0.62);
+  color: #f3e6cf;
+  font: 15px/1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: opacity 0.4s, background 0.2s;
+}
+
+#look:hover { background: rgb(60 36 20 / 0.85); }
+#look:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
+
+.hint {
+  position: fixed;
+  left: 50%;
+  top: 18px;
+  padding: 9px 18px;
+  border-radius: 18px;
+  background: rgb(24 14 8 / 0.62);
+  color: #f3e6cf;
+  font: 14px/1.4 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: 0;
+}
+
+body:not(.loading) .hint { animation: hint 6s ease 1s; }
+
+@keyframes hint {
+  12%, 80% { opacity: 1; }
+}
+
+/* ---------- Plain page, when the room cannot be shown ---------- */
+
+.flat {
+  height: auto;
+  overflow: auto;
+  cursor: auto;
+  touch-action: auto;
+}
+
+.flat::after, .flat #room, .flat #look, .flat .hint, .flat .right, .flat .folio { display: none; }
+
+.flat main { position: static; overflow: visible; }
+
+.flat .print {
+  position: static;
+  width: min(680px, 100%);
+  height: auto;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 40px clamp(20px, 6vw, 64px);
+  background: #f2e7d0;
+}
+
+.flat .running, .flat .text { position: static; width: auto; }
+.flat .text { columns: auto; overflow: visible; }

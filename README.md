@@ -3,43 +3,55 @@
 > A little world between pages.  
 > 书页之间，自有一方天地。
 
-StillPage is an immersive reading space for the web and Chrome new tabs. Open a tab, return to your own quiet world, and continue reading a book that feels physical.
+StillPage is a quiet place to land: you are sitting at a library desk with an open book in front of you. Look down to read it, look up at the bookcases across the room, look around. It is not an e-reader. There is no page turning, progress tracking or library to manage.
 
-StillPage 是一个沉浸式阅读空间。每次打开新标签页，便回到熟悉的图书馆或海边，继续翻阅上一次读到的那本书。
+StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本摊开的书，抬头是不远处的书架，也可以左右环顾。它不是阅读器，不翻页、不记录进度，也不需要管理藏书。
 
-## Experience / 核心体验
+## Run / 运行
 
-- **Library / 图书馆** — warm wood, bookshelves, a reading lamp and quiet atmosphere.
-- **Seaside / 沙滩** — soft daylight, ocean waves and a peaceful reading spot.
-- **Living book / 实体书** — readable, selectable text, paper texture, realistic page turns and persistent reading position.
-- **Immersive & focus views / 沉浸与专注视角** — responsive reading with minimal interface chrome.
-- **Local-first / 本地优先** — no account required; offline-friendly reading and private personal books.
-- **Web + Chrome New Tab** — a shared reader and scene engine, with separate platform builds.
+```sh
+npm install
+npm run dev      # development server
+npm run build    # type-check and build to dist/app
+npm test         # types, module boundaries, both builds, unit tests
+```
 
-## Design & development
+## Looking around / 环顾
 
-### Pre-R1 foundations
-
-- [视觉语言与美术规范 / Visual language](docs/VISUAL_LANGUAGE.md)
-- [模块化基础 / Architecture](docs/ARCHITECTURE.md)
-- Design Atelier: `npm ci && npm run dev` (Node 22). Preview Library / Seaside, day / night, typography and palette; this is an internal style specimen, not the reader.
-- `npm test`: strict TypeScript, dependency boundaries, Web and extension builds, foundation tests.
-
-
-The initial [product and technical design specification](docs/DESIGN.md) describes the visual direction, two launch scenes, book rendering and pagination, accessibility, local storage, Chrome extension, security, performance targets and acceptance criteria.
-
-完整中文设计文档：[docs/DESIGN.md](docs/DESIGN.md)。
-
-| Milestone | Scope |
+| | |
 | --- | --- |
-| R1 | Library scene, static physical book and responsive reading |
-| R2 | Pagination, page turns and reading-position persistence |
-| R3 | Seaside scene, lighting, ambience and sound |
-| R4 | Personal library, licensed books and imports |
-| R5 | Chrome new tab extension, offline and performance |
-| R6 | Notes, excerpts and reading postcards |
-| R7 | Additional scenes and optional sync |
+| Drag, arrow keys / 拖动、方向键 | Look around / 环顾四周 |
+| Scroll / 滚轮 | Raise or lower your head / 抬头低头 |
+| Esc, double-click off the text / Esc、双击空白处 | Back to the book / 回到书上 |
+| Drag across the text with a mouse / 用鼠标划过正文 | Select it / 选中文字 |
 
-**Status:** Pre-R1 foundations. The design atelier and shared modular scaffold are implemented; final artwork, actual reader, distributable books and production extension are not yet implemented. Technical choices and performance budgets will be validated in R1–R5.
+A different passage is shown each day. Open a specific one with `?p=<id>`: `xue-er`, `walden`, `wei-zheng` or `pride-and-prejudice`.
 
-Design baseline: 2026-12-14.
+每天展示一段不同的内容，也可以用 `?p=<id>` 指定。
+
+## Content / 内容
+
+Passages live in [`src/passages.ts`](src/passages.ts). They are public-domain texts taken from Project Gutenberg, with the source of each recorded alongside it. The Chinese passages were converted to simplified characters. Page numbers are decorative.
+
+## Artwork / 素材
+
+The books, armchair, tea cup, clock, spectacles, vase, painting, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted. The room, desk, bookcases, lamp and open book are built in code under `src/room/`.
+
+## Design atelier / 设计实验台
+
+An internal specimen of palettes, type and the brand mark, separate from the product. Run it with `npm run dev:atelier`. `extension/` currently packages the atelier, not the library.
+
+内部使用的配色、字体与标志样本，与产品分开。`extension/` 目前打包的是实验台，还不是图书馆。
+
+- [Visual language / 视觉语言](docs/VISUAL_LANGUAGE.md)
+- [Architecture / 模块化基础](docs/ARCHITECTURE.md)
+
+## Status / 状态
+
+| Step | Scope | |
+| --- | --- | --- |
+| 1 | Library you can look around, with an open book | Done |
+| 2 | Seaside scene, time of day | Planned |
+| 3 | Chrome new tab extension | Planned |
+
+Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).
