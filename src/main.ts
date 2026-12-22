@@ -1,6 +1,4 @@
 import { passages, type Passage } from './passages';
-import { drawPages, drawProps } from './desk';
-import { drawShelves } from './shelves';
 
 /** One passage per local calendar day; `?p=<id>` opens a specific one. */
 function choosePassage(): Passage {
@@ -27,7 +25,8 @@ function paragraph(source: string): HTMLParagraphElement {
 const byId = (id: string) => document.getElementById(id)!;
 
 const passage = choosePassage();
-document.querySelector<HTMLElement>('.book')!.lang = passage.lang;
+const print = document.querySelector<HTMLElement>('.print')!;
+print.lang = passage.lang;
 byId('book-title').textContent = passage.book;
 byId('running-heading').textContent = passage.heading;
 byId('folio-left').textContent = String(passage.page);
@@ -40,6 +39,13 @@ if (!passage.midChapter) {
 }
 byId('text').append(...passage.paragraphs.map(paragraph));
 
-document.querySelector('.shelves')!.innerHTML = drawShelves();
-document.querySelector('.props')!.innerHTML = drawProps();
-document.querySelector('.pages')!.innerHTML = drawPages();
+// Without WebGL, or if the room fails to load, the page is still there to read.
+import('./room')
+  .then(({ enterRoom }) =>
+    enterRoom(byId('room') as HTMLCanvasElement, print, byId('look') as HTMLButtonElement),
+  )
+  .catch((error: unknown) => {
+    console.warn('Showing the page without the room:', error);
+    document.body.classList.add('flat');
+  })
+  .finally(() => document.body.classList.remove('loading'));

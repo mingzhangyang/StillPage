@@ -3,33 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#1c130d" />
+    <meta name="theme-color" content="#120b07" />
     <title>StillPage · 静页</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
-    <main class="room">
-      <div class="shelves" aria-hidden="true"></div>
-      <div class="desk">
-        <div class="wood" aria-hidden="true"></div>
-        <div class="blotter" aria-hidden="true"></div>
-        <div class="props" aria-hidden="true"></div>
-        <article class="book">
-          <div class="book-shadow" aria-hidden="true"></div>
-          <div class="cover" aria-hidden="true"></div>
-          <div class="pages" aria-hidden="true"></div>
-          <div class="print">
-            <p class="running left" id="book-title"></p>
-            <p class="running right" id="running-heading" aria-hidden="true"></p>
-            <div class="text" id="text"></div>
-            <p class="folio left" id="folio-left" aria-hidden="true"></p>
-            <p class="folio right" id="folio-right" aria-hidden="true"></p>
-          </div>
-        </article>
-      </div>
-      <div class="light" aria-hidden="true"></div>
+  <body class="loading">
+    <canvas id="room" aria-hidden="true"></canvas>
+    <main>
+      <article class="print">
+        <p class="running left" id="book-title"></p>
+        <p class="running right" id="running-heading" aria-hidden="true"></p>
+        <div class="text" id="text"></div>
+        <p class="folio left" id="folio-left" aria-hidden="true"></p>
+        <p class="folio right" id="folio-right" aria-hidden="true"></p>
+      </article>
     </main>
+    <p class="hint" aria-hidden="true">拖动环顾四周 · 滚轮抬头低头</p>
+    <button type="button" id="look">抬头</button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
