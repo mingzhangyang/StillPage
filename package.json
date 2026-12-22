@@ -1,0 +1,14 @@
+{
+  "name": "stillpage",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22 <23" },
+  "scripts": {
+    "check": "tsc --noEmit && node scripts/check-boundaries.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "npm run check && npm run build && node --test tests/*.test.mjs",
+    "dev": "npm run build && node scripts/serve.mjs"
+  },
+  "devDependencies": { "typescript": "5.8.3" }
+}

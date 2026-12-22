@@ -18,6 +18,14 @@ StillPage 是一个沉浸式阅读空间。每次打开新标签页，便回到�
 
 ## Design & development
 
+### Pre-R1 foundations
+
+- [视觉语言与美术规范 / Visual language](docs/VISUAL_LANGUAGE.md)
+- [模块化基础 / Architecture](docs/ARCHITECTURE.md)
+- Design Atelier: `npm ci && npm run dev` (Node 22). Preview Library / Seaside, day / night, typography and palette; this is an internal style specimen, not the reader.
+- `npm test`: strict TypeScript, dependency boundaries, Web and extension builds, foundation tests.
+
+
 The initial [product and technical design specification](docs/DESIGN.md) describes the visual direction, two launch scenes, book rendering and pagination, accessibility, local storage, Chrome extension, security, performance targets and acceptance criteria.
 
 完整中文设计文档：[docs/DESIGN.md](docs/DESIGN.md)。
@@ -32,6 +40,6 @@ The initial [product and technical design specification](docs/DESIGN.md) describ
 | R6 | Notes, excerpts and reading postcards |
 | R7 | Additional scenes and optional sync |
 
-**Status:** Design stage. Application code, final artwork, distributable books and extension are not yet implemented. Technical choices and performance budgets will be validated in prototypes.
+**Status:** Pre-R1 foundations. The design atelier and shared modular scaffold are implemented; final artwork, actual reader, distributable books and production extension are not yet implemented. Technical choices and performance budgets will be validated in R1–R5.
 
 Design baseline: 2026-12-14.
