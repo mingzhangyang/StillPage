@@ -1,7 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "StillPage - Design preview",
-  "version": "0.0.1",
-  "description": "Pre-R1 design specimen, not a functional reader.",
-  "chrome_url_overrides": { "newtab": "newtab.html" }
+  "name": "StillPage · 静页",
+  "version": "0.0.0",
+  "description": "Open a new tab and sit down at a library desk with an open book. 打开新标签页，坐到图书馆的书桌前。",
+  "minimum_chrome_version": "114",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "chrome_url_overrides": { "newtab": "index.html" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'"
+  }
 }

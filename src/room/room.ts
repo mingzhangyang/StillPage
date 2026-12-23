@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type BookSlot, board, bookcase, brass, lamp, openBook } from './furniture';
+import { loadLight } from './light';
 
 /*
  * Units are metres. The origin is the middle of the open book, on the desk top;
@@ -37,7 +38,7 @@ export async function buildRoom(renderer: THREE.WebGLRenderer): Promise<THREE.Sc
     parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
     return { name: 'plain-images' };
   });
-  const [desk, deskNormal, deskRough, wood, woodNormal, floor, leatherNormal, view, objects] = await Promise.all([
+  const [desk, deskNormal, deskRough, wood, woodNormal, floor, leatherNormal, view, light, objects] = await Promise.all([
     load('desk.webp', true),
     load('desk-normal.webp', false),
     load('desk-rough.webp', false),
@@ -46,6 +47,7 @@ export async function buildRoom(renderer: THREE.WebGLRenderer): Promise<THREE.Sc
     load('floor.webp', true),
     load('leather-normal.webp', false),
     load('view.webp', true),
+    loadLight(`${base}light.bin`),
     models.loadAsync(`${base}objects.glb`),
   ]);
 
@@ -273,14 +275,10 @@ export async function buildRoom(renderer: THREE.WebGLRenderer): Promise<THREE.Sc
   spot('#9db2e6', 26, [LEFT - 0.9, 1.9, win.z], [0.4, FLOOR, -1.1], 0.6, 1024);
   scene.add(new THREE.HemisphereLight('#ffe2bd', '#6b4a30', 0.24));
 
-  // Let the finished room light itself: every surface then reflects what is really around it.
+  // Every surface reflects what is really around it.
   const pmrem = new THREE.PMREMGenerator(renderer);
-  // The second pass adds light that has bounced once already.
-  for (let bounce = 0; bounce < 2; bounce++) {
-    const previous = scene.environment;
-    scene.environment = pmrem.fromScene(scene, 0, 0.05, 20, { position: new THREE.Vector3(0, 0.75, -0.9) }).texture;
-    previous?.dispose();
-  }
+  scene.environment = pmrem.fromEquirectangular(light).texture;
+  light.dispose();
   scene.environmentIntensity = 0.55;
   pmrem.dispose();
   renderer.shadowMap.autoUpdate = false;

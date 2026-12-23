@@ -13,8 +13,15 @@ StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是�
 npm install
 npm run dev      # development server
 npm run build    # type-check and build to dist/app
+npm run build:extension   # the Chrome extension, to dist/extension
 npm test         # types, module boundaries, both builds, unit tests
 ```
+
+## Chrome new tab / Chrome 新标签页
+
+Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and select `dist/extension`. It works offline and asks for no permissions.
+
+运行 `npm run build:extension`，打开 `chrome://extensions`，开启“开发者模式”，点“加载已解压的扩展程序”，选择 `dist/extension`。离线可用，不申请任何权限。
 
 ## Looking around / 环顾
 
@@ -37,11 +44,13 @@ Passages live in [`src/passages.ts`](src/passages.ts). They are public-domain te
 
 The books, armchair, tea cup, clock, spectacles, vase, painting, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted. The room, desk, bookcases, lamp and open book are built in code under `src/room/`.
 
+`public/room/light.bin` holds the light reflected around the room. After changing the room or its lamps, run `npm run dev`, open `/?bake` and replace the file with the download.
+
 ## Design atelier / 设计实验台
 
-An internal specimen of palettes, type and the brand mark, separate from the product. Run it with `npm run dev:atelier`. `extension/` currently packages the atelier, not the library.
+An internal specimen of palettes, type and the brand mark, separate from the product. Run it with `npm run dev:atelier`.
 
-内部使用的配色、字体与标志样本，与产品分开。`extension/` 目前打包的是实验台，还不是图书馆。
+内部使用的配色、字体与标志样本，与产品分开。
 
 - [Visual language / 视觉语言](docs/VISUAL_LANGUAGE.md)
 - [Architecture / 模块化基础](docs/ARCHITECTURE.md)
@@ -51,7 +60,7 @@ An internal specimen of palettes, type and the brand mark, separate from the pro
 | Step | Scope | |
 | --- | --- | --- |
 | 1 | Library you can look around, with an open book | Done |
-| 2 | Seaside scene, time of day | Planned |
-| 3 | Chrome new tab extension | Planned |
+| 2 | Chrome new tab extension | Done; not in the Chrome Web Store yet |
+| 3 | Seaside scene, time of day | Planned |
 
 Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).

@@ -19,18 +19,28 @@ test('catalog and theme guards reject unknown input', () => {
   assert.equal(isLightMode('night'), true);
   assert.equal(isLightMode('dawn'), false);
 });
-test('both builds include local entries and extension requires no permissions', async () => {
-  for (const [platform, html] of [['web', 'index.html'], ['extension', 'newtab.html']]) {
-    const content = await readFile(`dist/${platform}/${html}`, 'utf8');
-    assert.ok(content.includes(`./js/platform/${platform}/main.js`));
-    assert.ok(!content.includes('__ENTRY__'));
-    for (const file of [`js/platform/${platform}/main.js`, 'styles/tokens.css', 'styles/lab.css', 'mark.svg']) await access(`dist/${platform}/${file}`);
-  }
+test('the atelier build is complete', async () => {
+  const content = await readFile('dist/web/index.html', 'utf8');
+  assert.ok(content.includes('./js/platform/web/main.js'));
+  assert.ok(!content.includes('__ENTRY__'));
+  for (const file of ['js/platform/web/main.js', 'styles/tokens.css', 'styles/lab.css', 'mark.svg']) await access(`dist/web/${file}`);
+});
+test('the extension is self-contained and requires no permissions', async () => {
   const manifest = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.chrome_url_overrides.newtab, 'newtab.html');
+  assert.equal(manifest.version, version);
   assert.equal(manifest.permissions, undefined);
   assert.equal(manifest.host_permissions, undefined);
+  for (const icon of Object.values(manifest.icons)) await access(`dist/extension/${icon}`);
+  const html = await readFile(`dist/extension/${manifest.chrome_url_overrides.newtab}`, 'utf8');
+  const links = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map(m => m[1]).filter(url => !url.startsWith('data:'));
+  assert.ok(links.length >= 2);
+  for (const url of links) {
+    assert.ok(url.startsWith('./'), url);
+    await access(`dist/extension/${url}`);
+  }
+  assert.ok(!/<script(?![^>]*\ssrc=)/.test(html), 'inline scripts are blocked in extensions');
 });
 function luminance(hex) {
   const channels = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);

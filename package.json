@@ -9,11 +9,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build --base=./",
+    "build:extension": "tsc --noEmit && vite build --mode extension --base=./",
     "preview": "vite preview",
     "dev:atelier": "npm run build:atelier && node scripts/serve.mjs",
     "build:atelier": "node scripts/build.mjs",
     "check": "tsc --noEmit && tsc -p tsconfig.atelier.json --noEmit && node scripts/check-boundaries.mjs",
-    "test": "npm run check && npm run build && npm run build:atelier && node --test tests/*.test.mjs"
+    "test": "npm run check && npm run build && npm run build:extension && npm run build:atelier && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

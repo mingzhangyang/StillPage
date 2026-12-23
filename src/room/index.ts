@@ -3,6 +3,20 @@ import { Head, READING_PITCH, SHELF_PITCH } from './head';
 import { placePrint, printScale } from './print';
 import { buildRoom } from './room';
 
+/**
+ * Browsers keep only a limited number of 3D contexts and drop the oldest, which
+ * happens when many new tabs are open. Rebuild the room once its tab is seen again.
+ */
+function watchContext(canvas: HTMLCanvasElement): void {
+  canvas.addEventListener('webglcontextlost', () => {
+    if (!document.hidden) {
+      document.body.classList.add('flat');
+      return;
+    }
+    document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+  });
+}
+
 export async function enterRoom(canvas: HTMLCanvasElement, print: HTMLElement, button: HTMLButtonElement): Promise<void> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.toneMapping = THREE.AgXToneMapping;
@@ -11,7 +25,7 @@ export async function enterRoom(canvas: HTMLCanvasElement, print: HTMLElement, b
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.03, 20);
   const head = new Head(camera);
-  const scene = await buildRoom(renderer);
+  let scene: THREE.Scene | null = null;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   /* ---------- Drawing: only while something moves ---------- */
@@ -21,7 +35,7 @@ export async function enterRoom(canvas: HTMLCanvasElement, print: HTMLElement, b
   const draw = (now: number) => {
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     const moving = head.update(calm.matches ? Infinity : dt);
-    renderer.render(scene, camera);
+    if (scene) renderer.render(scene, camera);
     placePrint(print, camera, innerWidth, innerHeight);
     last = moving ? now : 0;
     frame = moving ? requestAnimationFrame(draw) : 0;
@@ -44,7 +58,22 @@ export async function enterRoom(canvas: HTMLCanvasElement, print: HTMLElement, b
     wake();
   };
   addEventListener('resize', resize);
+  // The text takes its place at once, so it can be read while the room loads.
   resize();
+  document.body.classList.add('placed');
+  const room = await buildRoom(renderer);
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('bake')) {
+    const { bakeLight } = await import('./bake');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bakeLight(renderer, room)]));
+    link.download = 'light.bin';
+    link.click();
+  }
+  // Prepare the shaders in the background, so that the page never freezes.
+  await renderer.compileAsync(room, camera);
+  scene = room;
+  renderer.render(scene, camera);
+  watchContext(canvas);
 
   /* ---------- Looking around ---------- */
 
