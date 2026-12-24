@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { notebookSize, sizeOf, type Volume } from './books';
 import { buildHall, solid } from './hall';
+import { byKeys, middle } from './keys';
 import { HALL } from './light';
 import { type Pick, sheetOf } from './picks';
+import { between } from './sky';
 import { placeText } from './text';
 import { AHEAD, DESK_VIEW, keepClear, READING, Walker } from './walk';
 
@@ -19,10 +21,21 @@ export interface Host {
   look: HTMLButtonElement;
   /** Opens the panel for books of the reader's own; the room only shows and hides it. */
   mine: HTMLButtonElement;
+  /** Empty; the room puts a button in it for every book within reach. */
+  shelf: HTMLElement;
+  /** Opens the panel for light and sound; shown and hidden together with `mine`. */
+  mood: HTMLButtonElement;
   hint: HTMLElement;
   /** Names the book in the hand; holds `.bring` and `.back`. */
   card: HTMLElement;
   curtain: HTMLElement;
+
+  /** The light to begin with: which hour it is, and whether the lamp on the desk is lit. */
+  light: () => Light;
+  /** Something on the desk was touched. */
+  touch: (what: 'lamp' | 'clock') => void;
+  /** Something happened that can be heard. */
+  heard: (what: 'take' | 'put' | 'open') => void;
 
   /** Books of the library, in the order they stand on the shelves. */
   books: Volume[];
@@ -49,7 +62,10 @@ export interface Host {
   about: (id: string) => { title: string; line: string; bring: string };
 }
 
+export interface Light { hour: number; lamp: boolean }
 export interface Room {
+  /** Let the light change to that of another hour, or of another lamp. */
+  light: (to: Light) => void;
   /** The reader's hands are free and nothing is on its way. */
   readonly free: boolean;
   /** The reader's own books have changed: set out shelf and desk again, and look at the open book. */
@@ -75,10 +91,9 @@ function watchContext(canvas: HTMLCanvasElement): void {
 }
 
 export async function enterRoom(host: Host): Promise<Room> {
-  const { canvas, print, look, mine, hint, card, curtain } = host;
+  const { canvas, print, look, mine, mood, hint, card, curtain } = host;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.4;
   renderer.shadowMap.enabled = true;
 
   const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 40);
@@ -90,6 +105,9 @@ export async function enterRoom(host: Host): Promise<Room> {
   let busy = true; // hands full: a book is on its way
   let holding: Pick | null = null;
   let pending: Pick | null = null; // walking up to this book
+  let keyed = false; // the reader uses the keyboard, not a pointer
+  let keys: ReturnType<typeof byKeys> | null = null;
+  let dawning = (_dt: number): boolean => false; // the light is changing
 
   /* ---------- The text on the open book ---------- */
 
@@ -131,6 +149,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   const draw = (now: number) => {
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     let moving = walker.step(dt, calm.matches);
+    label();
     if (hall) {
       if (pending && !walker.walking) {
         const k = pending;
@@ -139,9 +158,9 @@ export async function enterRoom(host: Host): Promise<Room> {
         moving = true;
       }
       if (hall.picks.tick(dt)) moving = true;
+      if (dawning(dt)) moving = true;
       if (hall.picks.stirred) renderer.shadowMap.needsUpdate = true;
     }
-    label();
     layText();
     render(!moving);
     frames++;
@@ -187,9 +206,11 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (look.textContent !== text) look.textContent = text;
     look.hidden = !!holding || busy;
     mine.hidden = look.hidden || !walker.seated || walker.reading;
+    mood.hidden = look.hidden || walker.reading;
+    keys?.show(!look.hidden && !walker.reading);
     if (!told && !walker.reading && !busy) {
       told = true;
-      say('点击地面走过去 · 垂着红丝带的书可以取下来', 9000);
+      say(keyed ? '按 Tab 选一本书 · 用 WASD 走动' : '点击地面走过去 · 垂着红丝带的书可以取下来', 9000);
     }
   };
 
@@ -222,6 +243,23 @@ export async function enterRoom(host: Host): Promise<Room> {
   setOut();
   walker.step(0);
 
+  /* The light: `from` one state it goes `to` another while `t` runs to 1. */
+  let shown = { hour: host.light().hour, lamp: +host.light().lamp };
+  let change: { from: typeof shown; to: typeof shown; t: number; ms: number } | null = null;
+  built.setLight(shown.hour, shown.lamp);
+  dawning = (dt) => {
+    if (!change) return false;
+    const { from, to, ms } = change;
+    change.t = calm.matches ? 1 : Math.min(1, change.t + (dt * 1000) / ms);
+    const t = THREE.MathUtils.smootherstep(change.t, 0, 1);
+    shown = { hour: between(from.hour, to.hour, t), lamp: THREE.MathUtils.lerp(from.lamp, to.lamp, t) };
+    built.setLight(shown.hour, shown.lamp);
+    if (change.t < 1) return true;
+    change = null;
+    mirrorHall();
+    return true;
+  };
+
   // Brass and gilding reflect this hall, seen from beside the desk. An empty stand-in of the
   // same size lets the shaders be prepared just once, and in the background: first for the
   // pictures taken of the hall, then for the screen.
@@ -232,9 +270,14 @@ export async function enterRoom(host: Host): Promise<Room> {
   const forPictures = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
   await Promise.all([forPictures, renderer.compileAsync(scene, camera)]);
-  scene.environment = pmrem.fromScene(scene, 0, 0.05, 40, { position: new THREE.Vector3(0, 0.6, -1.1) }).texture;
-  blank.dispose();
-  pmrem.dispose();
+  let around: THREE.WebGLRenderTarget = blank;
+  const mirrorHall = () => {
+    const old = around;
+    around = pmrem.fromScene(scene, 0, 0.05, 40, { position: new THREE.Vector3(0, 0.6, -1.1) });
+    scene.environment = around.texture;
+    old.dispose();
+  };
+  mirrorHall();
   hall = built;
   busy = false;
   render(false);
@@ -256,6 +299,21 @@ export async function enterRoom(host: Host): Promise<Room> {
       if (at) limit = Math.min(limit, at.distanceTo(ray.origin));
     }
     return picks.hit(ray, e.pointerType !== 'mouse', limit)?.pick ?? null;
+  };
+  /** The lamp or the clock, if it is within arm's reach and in front of everything else. */
+  const thingAt = (e: PointerEvent): 'lamp' | 'clock' | null => {
+    const ray = cast(e);
+    let near = Math.min(3.2, picks.hit(ray, false)?.far ?? Infinity);
+    let found: 'lamp' | 'clock' | null = null;
+    for (const what of ['lamp', 'clock'] as const) {
+      const { at, reach } = built.useful[what];
+      const local = ray.clone().applyMatrix4(at.clone().invert());
+      for (const box of reach) {
+        const far = local.intersectBox(box, new THREE.Vector3())?.distanceTo(local.origin) ?? Infinity;
+        if (far < near) { near = far; found = what; }
+      }
+    }
+    return found;
   };
   /** Where a click on the floor leads: that way, up to the first thing in between. */
   const spotAt = (e: PointerEvent): THREE.Vector2 => {
@@ -287,8 +345,8 @@ export async function enterRoom(host: Host): Promise<Room> {
   const overPanel = (e: Event) => within(e, 'button, dialog, #card');
   let drag: { id: number; x: number; y: number; far: number } | null = null;
   let hovered: Pick | null = null;
-  const point = (k: Pick | null) => {
-    document.body.classList.toggle('pointing', !!k);
+  const point = (k: Pick | null, thing = false) => {
+    document.body.classList.toggle('pointing', !!k || thing);
     if (k === hovered) return;
     if (hovered) hovered.hover = false;
     hovered = k;
@@ -297,6 +355,8 @@ export async function enterRoom(host: Host): Promise<Room> {
   };
 
   addEventListener('pointerdown', (e) => {
+    keyed = false;
+    if (!overPanel(e)) keys?.leave();
     // A mouse over the text selects it; anywhere else, and with touch, it moves the view.
     if (drag || e.button !== 0 || overPanel(e) || (e.pointerType === 'mouse' && overText(e))) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
@@ -306,7 +366,11 @@ export async function enterRoom(host: Host): Promise<Room> {
     }
   });
   addEventListener('pointermove', (e) => {
-    if (!drag && e.pointerType === 'mouse' && !busy) point(holding || overPanel(e) || overText(e) ? null : pickAt(e));
+    if (!drag && e.pointerType === 'mouse' && !busy) {
+      const free = !holding && !overPanel(e) && !overText(e);
+      const thing = free && !!thingAt(e);
+      point(free && !thing ? pickAt(e) : null, thing);
+    }
     if (drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
@@ -332,6 +396,8 @@ export async function enterRoom(host: Host): Promise<Room> {
       if (k !== holding) void putBack();
       return;
     }
+    const thing = thingAt(e);
+    if (thing) { host.touch(thing); return; }
     pending = null;
     if (k) void choose(k);
     else if (!walker.seated || !onDesk(e)) {
@@ -356,6 +422,11 @@ export async function enterRoom(host: Host): Promise<Room> {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || within(e, 'dialog')) return;
     const key = e.key.toLowerCase();
+    if (key === 'tab') {
+      if (keys?.tab(e.shiftKey)) e.preventDefault();
+      return;
+    }
+    if (key in ARROWS || WALK_KEYS.includes(key)) keyed = true;
     if (key === 'escape' || key === 'home') {
       if (busy) return;
       if (holding) void putBack();
@@ -363,9 +434,10 @@ export async function enterRoom(host: Host): Promise<Room> {
       else walker.lookAt(0, READING);
     } else if (WALK_KEYS.includes(key) || (key in ARROWS && !walker.seated)) {
       if (busy) return;
-      if (holding) void putBack();
       pending = null;
+      keys?.leave();
       walker.keys.add(key);
+      if (holding) void putBack();
     } else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
     else return;
     e.preventDefault();
@@ -380,6 +452,13 @@ export async function enterRoom(host: Host): Promise<Room> {
     curtain.classList.toggle('on', on);
     await wait(calm.matches ? 60 : 380);
   };
+  /** A button that is hidden loses the keyboard; give it to the one to go on from. */
+  const goOn = (k?: Pick) => {
+    label();
+    if (!keyed) return;
+    if (k) keys?.focus(k);
+    else look.focus({ preventScroll: true });
+  };
   const sitDown = async () => {
     busy = true;
     await cover(true);
@@ -387,12 +466,14 @@ export async function enterRoom(host: Host): Promise<Room> {
     wake();
     await cover(false);
     busy = false;
+    goOn();
     wake();
   };
 
   /** Open a closed book on the desk. Nothing may have moved while its text was on the way. */
   const swap = (k: Pick) => {
     const done = picks.swap(k);
+    host.heard('open');
     wake();
     return done;
   };
@@ -414,6 +495,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   /** A click on a book: on the desk it opens; to one on a shelf the reader goes over and takes it down. */
   const choose = async (k: Pick) => {
     point(null);
+    if (k.where === 'moving') return; // still on its way back
     if (k.where === 'open') {
       if (!walker.seated) await sitDown();
       if (!walker.reading) walker.lookAt(0, READING);
@@ -430,6 +512,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       await swap(k);
       walker.lookAt(0, READING);
       busy = false;
+      goOn();
       wake();
       return;
     }
@@ -449,6 +532,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     walker.halt();
     walker.face(k.home.p.clone().add(new THREE.Vector3(0, k.size.y / 2, 0)));
     wake();
+    host.heard('take');
     await picks.take(k);
     holding = k;
     busy = false;
@@ -469,7 +553,10 @@ export async function enterRoom(host: Host): Promise<Room> {
     holding = null;
     card.hidden = true;
     wake();
-    await picks.giveBack(k);
+    const back = picks.giveBack(k);
+    if (!walker.keys.size) goOn(k); // or else the reader walks off
+    await back;
+    host.heard('put');
   };
 
   /** A book of the reader's own stays on its shelf; the notebook tells what they marked in it. */
@@ -488,6 +575,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (!there) await swap(notes);
     walker.lookAt(0, READING);
     busy = false;
+    goOn();
     wake();
   };
   const bring = async () => {
@@ -506,25 +594,60 @@ export async function enterRoom(host: Host): Promise<Room> {
     await cover(false);
     await wait(calm.matches ? 0 : 260);
     wake();
+    host.heard('open');
     await picks.setDown(k);
     walker.lookAt(0, READING);
     busy = false;
+    goOn();
     if (gone.length) say(`桌上放不下了，${host.about(gone[0].volume.id).title}已放回书架`);
     wake();
   };
   card.querySelector('.bring')!.addEventListener('click', () => void bring());
   card.querySelector('.back')!.addEventListener('click', () => void putBack());
-  look.addEventListener('click', () => {
+  look.addEventListener('click', (e) => {
     if (busy) return;
+    keyed = e.detail === 0;
     if (!walker.seated) void sitDown();
     else walker.lookAt(0, walker.reading ? AHEAD : READING);
     wake();
+  });
+
+  let taught = false;
+  keys = byKeys(host.shelf, {
+    camera,
+    list: picks.list,
+    stock: host.books.length,
+    about: host.about,
+    onFocus(k) {
+      if (!k) { point(null); return; }
+      keyed = true;
+      // Another one after all.
+      if (pending) { pending = null; walker.halt(); }
+      point(k);
+      walker.face(middle(k));
+      wake();
+      if (!taught) say('← → 换一本 · 回车取书', 6000);
+      taught = true;
+    },
+    onChoose(k, byKey) {
+      if (busy || holding) return;
+      keyed = byKey;
+      pending = null;
+      void choose(k);
+    },
   });
 
   if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene, camera, walker, picks, hall: built, solid, wake, choose, bring, putBack, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: pending?.volume.id ?? null }) } });
 
   return {
     get free() { return !busy && !holding; },
+    light({ hour, lamp }) {
+      const to = { hour, lamp: +lamp };
+      const far = Math.abs(between(shown.hour, hour, 1) - shown.hour) > 0.02;
+      if (!far && to.lamp === shown.lamp && !change) return;
+      change = { from: shown, to, t: 0, ms: far ? 2600 : 260 };
+      wake();
+    },
     say,
     async restock(read) {
       busy = true;

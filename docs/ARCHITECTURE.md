@@ -12,9 +12,12 @@
 > | `desk.ts` | 每日一书、桌面上的书和笔记本、自己的书及其本地存储 | library, notebooks |
 > | `page.ts` | 排一个对开页，书页或笔记本；同一份版面既画到书页上，也铺成可选择的文字 | library, notebooks, places（均为类型） |
 > | `panel.ts` | “放入我的书”面板 | desk, notebooks |
+> | `ambience.ts` | 时段、台灯和声音的偏好及其本地存储 | 无 |
+> | `mood.ts` | “光线与声音”面板 | ambience |
+> | `sound.ts` | 循环声与翻书声的加载、播放和停止 | ambience（仅类型） |
 > | `room/` | 3D 大厅、行走、取书；不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
 >
-> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts` 与 `room/` 以外的部分。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
+> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts` 与 `room/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
 > **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web`。Chrome 扩展已改为打包图书馆本身（`npm run build:extension`，输出到 `dist/extension`），下文关于实验台扩展入口的内容不再适用。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
 

@@ -1,5 +1,7 @@
 // Works out the light in the hall ahead of time. Floor is y = 0; x and z as in src/room/hall.ts.
 // The hall is described a second time here: change both together, then run bake.sh.
+// Lamps and sky are worked out apart, the sky as if it were white and of strength 1:
+// src/room/light.ts adds the two up in the colours of the hour.
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -85,15 +87,16 @@ bool trace(V o, V d, float tmax, Hit* h) {
 struct Lamp { V at; float r; V power; int cell; int side; };
 vector<Lamp> lamps;
 const V NAVE_LAMP{9.6, 6.1, 3.0}, ALCOVE_LAMP{6.6, 4.1, 1.9};
-const V SKY{0.62, 0.95, 2.1};
-/** Light coming in where a ray meets the glass. */
-V glass(V p) {
-  if (p.y > 0.95 && p.y < 2.95 && fabsf(p.x) > WALL - 0.03) {
-    float c = (FIRST - p.z) / CELL; int i = floorf(c);
-    if (i >= 0 && i < STACKS && fabsf(p.z - (FIRST - (i + 0.5f) * CELL)) < 0.52f) return SKY * 0.9f;
-  }
-  if (p.z < BACK + 0.03 && fabsf(p.x) < 0.83 && p.y > 0.72 && p.y < 3.38) return SKY * 0.85f;
-  return {0, 0, 0};
+bool daylight = false; // the sky alone, or else the lamps alone
+/** Glass: its middle, half its width and height as vectors, the way it faces, and how much of it the bars leave open. */
+struct Pane { V at, u, v, n; float open; };
+vector<Pane> panes;
+/** Above the horizon there is sky, below it the darker land. */
+float outside(V d) { return .32f + .68f * min(1.f, max(0.f, d.y * 6 + .5f)); }
+/** Seen from inside, glass returns next to nothing. */
+bool black(V p) {
+  for (auto& g : panes) { V d = p - g.at; if (fabsf(dot(d, g.n)) < .03f && fabsf(dot(d, g.u)) < dot(g.u, g.u) && fabsf(dot(d, g.v)) < dot(g.v, g.v)) return true; }
+  return false;
 }
 V colour(const Hit& h, V p) {
   V c = h.p->col;
@@ -109,8 +112,23 @@ V around(V n, Rng& r) {
   return norm(t * (s * cosf(a)) + b * (s * sinf(a)) + n * sqrtf(max(0.f, 1 - u)));
 }
 V ball(Rng& r) { V p; do p = {r() * 2 - 1, r() * 2 - 1, r() * 2 - 1}; while (dot(p, p) > 1); return p; }
+/** Light from one place on a window. */
+V through(const Pane& g, V p, V n, float a, float b) {
+  V d = g.at + g.u * a + g.v * b - p; float dd = dot(d, d), l = sqrtf(dd); d = d * (1 / l);
+  float c = dot(d, n), k = -dot(d, g.n); if (c <= 0 || k <= 0 || trace(p, d, l - .02f, nullptr)) return {0, 0, 0};
+  float e = outside(d) * g.open * c * k * 4 * sqrtf(dot(g.u, g.u) * dot(g.v, g.v)) / max(dd, .02f); return {e, e, e};
+}
+V onePane(V p, V n, Rng& r) {
+  float w[24], sum = 0;
+  for (size_t i = 0; i < panes.size(); i++) { V d = panes[i].at - p; w[i] = dot(d, panes[i].n) < 0 ? 1 / (dot(d, d) + .3f) : 0; sum += w[i]; }
+  if (sum <= 0) return {0, 0, 0};
+  float u = r() * sum; size_t i = 0; while (i + 1 < panes.size() && (u -= w[i]) > 0) i++;
+  if (w[i] <= 0) return {0, 0, 0};
+  return through(panes[i], p, n, r() * 2 - 1, r() * 2 - 1) * (sum / w[i]);
+}
 /** One lamp, chosen by how much it can matter here. */
 V oneLamp(V p, V n, Rng& r) {
+  if (daylight) return onePane(p, n, r);
   float w[40], sum = 0;
   for (size_t i = 0; i < lamps.size(); i++) { V d = lamps[i].at - p; float dd = dot(d, d); w[i] = dot(d, n) > 0 ? lamps[i].power.x / dd : 0; sum += w[i]; }
   if (sum <= 0) return {0, 0, 0};
@@ -120,16 +138,15 @@ V oneLamp(V p, V n, Rng& r) {
   float c = dot(d, n); if (c <= 0 || trace(p, d, l, nullptr)) return {0, 0, 0};
   return lamps[i].power * (c / dd * sum / w[i]);
 }
-/** Radiance arriving along a ray, without the lamps themselves. */
+/** Radiance arriving along a ray, without the lamps and windows themselves. */
 V arriving(V o, V d, Rng& r, int bounces = 4) {
-  V got{0, 0, 0}, through{1, 1, 1};
+  V got{0, 0, 0}, left{1, 1, 1};
   for (int b = 0; b < bounces; b++) {
     Hit h; if (!trace(o, d, 60, &h)) break;
-    V p = o + d * h.t; V g = glass(p);
-    if (g.z > 0) { got = got + through * g; break; }
-    through = through * colour(h, p);
+    V p = o + d * h.t; if (black(p)) break;
+    left = left * colour(h, p);
     p = p + h.n * 2e-4f;
-    got = got + through * oneLamp(p, h.n, r) * (1 / 3.14159265f);
+    got = got + left * oneLamp(p, h.n, r) * (1 / 3.14159265f);
     o = p; d = around(h.n, r);
   }
   return got;
@@ -146,7 +163,16 @@ void sheet(const string& name, V o, V du, V dv, V n, int w, int h, int part) {
       for (int x = 0; x < w; x++) {
         V c = o + du * ((x + .5f) / w) + dv * ((y + .5f) / h) + n * 1e-3f; if (inside(c + n * .01f)) continue;
         V e{0, 0, 0};
-        for (auto& l : lamps) {
+        if (daylight) for (auto& g : panes) {
+          V dc = g.at - c; if (dot(dc, dc) > 260) continue;
+          const int N = dot(dc, dc) < 30 ? 8 : 4; V s{0, 0, 0};
+          for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) {
+            V p = o + du * ((x + r()) / w) + dv * ((y + r()) / h) + n * 1e-3f;
+            s = s + through(g, p, n, (a + r()) / N * 2 - 1, (b + r()) / N * 2 - 1);
+          }
+          e = e + s * (1.f / (N * N));
+        }
+        else for (auto& l : lamps) {
           V dc = l.at - c; if (l.power.x / dot(dc, dc) < 0.006f) continue;
           const int N = 32; V s{0, 0, 0};
           for (int k = 0; k < N; k++) {
@@ -215,7 +241,10 @@ int main(int argc, char** argv) {
   nodes.reserve(prims.size() * 2 + 8); nodes.push_back({}); build(0, 0, prims.size());
   for (int i = -1; i < STACKS; i++) { float z = FIRST - (i + .5f) * CELL; lamps.push_back({{0, 2.85, z}, .11, NAVE_LAMP, i, 0}); for (int s : {-1, 1}) lamps.push_back({{s * 2.75f, 2.55, z}, .085, ALCOVE_LAMP, i, s}); }
 
-  string job = argv[3];
+  for (int i = -2; i < STACKS; i++) for (int s : {-1, 1}) panes.push_back({{s * (WALL - .02f), 1.95, FIRST - (i + .5f) * CELL}, {0, 0, .525}, {0, 1.05, 0}, {(float)-s, 0, 0}, .82});
+  panes.push_back({{0, 2.05, BACK + .02f}, {.85, 0, 0}, {0, 1.35, 0}, {0, 0, 1}, .85});
+
+  string job = argv[3]; daylight = argc > 4 && string(argv[4]) == "sky";
   if (job == "floor1" || job == "floor2") sheet(dir + "/floor", {-WALL, 0, BACK}, {WALL * 2, 0, 0}, {0, 0, depth}, {0, 1, 0}, 360, 744, job == "floor1" ? 1 : 2);
   if (job == "walls") {
     sheet(dir + "/ceiling", {-WALL, TOP - .01f, BACK}, {WALL * 2, 0, 0}, {0, 0, depth}, {0, -1, 0}, 180, 372, 3);
@@ -236,7 +265,12 @@ int main(int argc, char** argv) {
         const int N = 420;
         for (int k = 0; k < N; k++) { float c = r() * 2 - 1, a = 6.2831853f * r(), s = sqrtf(1 - c * c); V w{s * cosf(a), c, s * sinf(a)}; V L = arriving(p, w, r); float m = max(L.x, L.z); if (m > 6) L = L * (6 / m); put(L, w, 12.5663706f / N); }
         int cell = max(-1, min(STACKS - 1, (int)floorf((FIRST - p.z) / CELL)));
-        for (auto& l : lamps) {
+        if (daylight) for (auto& g : panes) for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) {
+          V d = g.at + g.u * ((a + r()) / 3 - 1) + g.v * ((b + r()) / 3 - 1) - p; float dd = dot(d, d), len = sqrtf(dd); d = d * (1 / len);
+          float k = -dot(d, g.n); if (k <= 0 || trace(p, d, len - .02f, nullptr)) continue;
+          float L = outside(d) * g.open * k * 4 * sqrtf(dot(g.u, g.u) * dot(g.v, g.v)) / max(dd, .02f); put({L, L, L}, d, 1.f / 36);
+        }
+        else for (auto& l : lamps) {
           if (l.cell == cell && l.side >= 0) continue; // drawn exactly by the shader
           V dc = l.at - p; if (l.power.x / dot(dc, dc) < .01f) continue;
           for (int k = 0; k < 8; k++) { V d = l.at + ball(r) * l.r - p; float dd = dot(d, d), len = sqrtf(dd); d = d * (1 / len); if (!trace(p, d, len, nullptr)) put(l.power * (1 / dd), d, 1.f / 8); }

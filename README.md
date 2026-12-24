@@ -33,12 +33,28 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 | Arrow keys / 方向键 | Look around; walk and turn once you are up / 坐着时环顾，起身后走动和转身 |
 | Click a book with a red ribbon / 点击垂着红丝带的书 | Take it down, then bring it to the desk or put it back / 取下来，再带回桌上或放回书架 |
 | Click a closed book on the desk / 点击桌上合着的书 | Open that one / 换这本来读 |
+| Tab, then ← →, Enter / Tab，再按 ← →、回车 | With your head up: find the book in front of you, go on to others, take it / 抬头后：选中眼前的书、换一本、取下来 |
+| Click the desk lamp, or L / 点击台灯，或按 L | Switch it on or off / 开灯、关灯 |
+| Click the clock on the desk / 点击桌上的座钟 | Light and sound / 光线与声音 |
+| M | Sound on or off / 开关声音 |
 | Esc | Put the book back, return to the desk, bend over the book / 放回手里的书、回到书桌、低头看书 |
 | Drag across the text with a mouse / 用鼠标划过正文 | Select it / 选中文字 |
 
-A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight. Taking a book from a shelf needs a mouse or a touch screen for now.
+A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight.
 
-每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。目前从书架取书需要用鼠标或触屏。
+每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。
+
+## Light and sound / 光线与声音
+
+Raise your head and choose “光线与声音”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. No location is asked for.
+
+抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。不请求定位。
+
+Rain, a fire, a clock and the sound of the books can be heard, each on its own or together. Every visit begins in silence: nothing is loaded or played until you switch sound on, and a tab out of sight is silent. Your choices are kept in this browser.
+
+可以听细雨、炉火、钟摆和翻书声，单独或一起。每次打开都从安静开始：开启之前不加载也不播放，页面不在眼前时自动停止。选择保存在当前浏览器。
+
+## A certain page / 指定一页
 
 `?p=<id>` opens a specific book, for example `?p=tang-shi`, and `&page=<n>` a specific page of it, for example `?p=tang-shi&page=48`. The ids are in [`src/library.ts`](src/library.ts).
 
@@ -76,9 +92,11 @@ The works are in the public domain. The texts come from Project Gutenberg and Ch
 
 ## Artwork / 素材
 
-The armchairs, clock, vase, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted. The hall, desk, bookcases, books, lamps and open book are built in code under `src/room/`.
+The armchairs, clock, vase, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted; `scripts/grain.py` makes the relief of the desk's grain. The hall, desk, bookcases, books, lamps and open book are built in code under `src/room/`.
 
-`public/room/light*` holds the light of the hall, traced ahead of time. After changing the hall or its lamps, make the same change in `scripts/light/bake.cpp` and run `sh scripts/light/bake.sh`; it needs g++ and Python with numpy and Pillow, and takes a few minutes.
+`public/room/light*` holds the light of the hall, traced ahead of time, that of the lamps apart from that of the sky; `src/room/sky.ts` has the colours of each hour. After changing the hall or its lamps, make the same change in `scripts/light/bake.cpp` and run `sh scripts/light/bake.sh`; it needs g++ and Python with numpy and Pillow, and takes a few minutes.
+
+The sounds in `public/sound/` are made from CC0 recordings on [OpenGameArt](https://opengameart.org) by Ylmir, PagDev, AntumDelug, bart, StarNinjas and Kenney; [`public/sound/README.txt`](public/sound/README.txt) names each, and `scripts/sound.py` makes them.
 
 ## Design atelier / 设计实验台
 
@@ -96,6 +114,7 @@ An internal specimen of palettes, type and the brand mark, separate from the pro
 | 1 | Library with an open book: look around, walk, take books to the desk | Done |
 | 2 | Chrome new tab extension | Done; not in the Chrome Web Store yet |
 | 3 | Books and highlights of your own, from WeRead | Done |
-| 4 | Seaside scene, time of day | Planned |
+| 4 | Time of day, desk lamp, sounds | Done |
+| 5 | Seaside scene | Planned |
 
 Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).

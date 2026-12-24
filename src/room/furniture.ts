@@ -141,7 +141,8 @@ export function openBook(): { left: THREE.Group; right: THREE.Group; ribbon: THR
 
 /* ---------- Banker's lamp ---------- */
 
-export function lamp(): THREE.Group {
+/** The lamp, what of it a hand can reach, and how brightly it glows. */
+export function lamp(): { group: THREE.Group; reach: THREE.Box3[]; glow: (on: number) => void } {
   const group = new THREE.Group();
   const turned = (profile: [number, number][]) =>
     mesh(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 48), brass);
@@ -168,9 +169,8 @@ export function lamp(): THREE.Group {
     clearcoat: 1,
     emissive: '#ffffff',
     emissiveMap: glow,
-    emissiveIntensity: 0.5,
   });
-  const lining = std({ color: '#fff3d6', emissive: '#ffdf9e', emissiveIntensity: 1.6, side: THREE.BackSide });
+  const lining = std({ color: '#fff3d6', emissive: '#ffdf9e', side: THREE.BackSide });
   const dome = new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2);
   for (const [material, scale] of [[glass, 1], [lining, 0.97]] as const) {
     const shade = mesh(dome, material, false);
@@ -186,7 +186,15 @@ export function lamp(): THREE.Group {
   const knob = mesh(new THREE.SphereGeometry(0.009, 16, 12), brass, false);
   knob.position.y = 0.395;
   group.add(knob);
-  return group;
+  const box = (w: number, y0: number, y1: number, d: number) => new THREE.Box3(new THREE.Vector3(-w, y0, -d), new THREE.Vector3(w, y1, d));
+  return {
+    group,
+    reach: [box(0.09, 0, 0.03, 0.09), box(0.025, 0, 0.32, 0.025), box(0.135, 0.31, 0.41, 0.08)],
+    glow(on) {
+      glass.emissiveIntensity = 0.5 * on;
+      lining.emissiveIntensity = 1.6 * on;
+    },
+  };
 }
 
 /* ---------- Bookcases ---------- */

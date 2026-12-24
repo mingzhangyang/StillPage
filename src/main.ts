@@ -1,8 +1,11 @@
+import { Ambience } from './ambience';
 import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
 import type { Book } from './library';
+import { heard, setUpMood } from './mood';
 import { compose, copyWhole, draw, flow, lay, leaf, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
 import { lastPage, read } from './places';
+import { Player } from './sound';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -86,6 +89,25 @@ const named = (p: Passage) => {
   print.setAttribute('aria-label', [p.leaves ? p.book : nameOf(p), p.author].filter(Boolean).join(' '));
 };
 
+/* ---------- Light and sound ---------- */
+
+const ambience = new Ambience(storage('localStorage'));
+const player = new Player(`${import.meta.env.BASE_URL}sound/`);
+const light = () => ({ hour: ambience.hour(new Date()), lamp: ambience.lamp });
+
+/** Keep the light of the room to the clock on the wall, as long as somebody is there to see it. */
+function follow(change: () => void): void {
+  let clock = 0;
+  const look = () => {
+    clearInterval(clock);
+    if (document.hidden) return;
+    change();
+    clock = window.setInterval(change, 5 * 60_000);
+  };
+  document.addEventListener('visibilitychange', look);
+  look();
+}
+
 /** A tab opened in the background waits, instead of building a room nobody sees. */
 function whenVisible(): Promise<void> {
   if (!document.hidden) return Promise.resolve();
@@ -101,6 +123,9 @@ byId('room').addEventListener('webglcontextlost', () => {
   } catch { /* then it is another page */ }
 });
 
+/** What the lamp and the clock on the desk do when they are touched. */
+const touched = { lamp: () => {}, clock: () => {} };
+
 // Without WebGL, or if the room fails to load, the page is still there to read.
 whenVisible()
   .then(() => Promise.all([import('./room'), ready(desk.ids[0])]))
@@ -111,6 +136,11 @@ whenVisible()
       spread: SPREAD,
       look: byId<HTMLButtonElement>('look'),
       mine: byId<HTMLButtonElement>('mine'),
+      shelf: byId('shelf'),
+      mood: byId<HTMLButtonElement>('mood'),
+      light,
+      touch: (what) => touched[what](),
+      heard: (what) => player.hear(what),
       hint: byId('hint'),
       card: byId('card'),
       curtain: byId('curtain'),
@@ -153,6 +183,31 @@ whenVisible()
   )
   .then((room) => {
     setUpPanel(byId<HTMLDialogElement>('import'), byId<HTMLButtonElement>('mine'), desk, room);
+    const change = () => room.light(light());
+    const sound = async () => {
+      const well = await player.play(ambience.on ? ambience.sounds : [], ambience.volume);
+      if (!well) room.say('有的声音没有取到，请检查网络后再试');
+    };
+    const { open: openMood } = setUpMood(byId<HTMLDialogElement>('ambience'), byId<HTMLButtonElement>('mood'), ambience, change, () => void sound());
+    touched.lamp = () => {
+      ambience.lamp = !ambience.lamp;
+      ambience.save();
+      change();
+    };
+    touched.clock = openMood;
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'l') {
+        touched.lamp();
+        room.say(ambience.lamp ? '台灯已开' : '台灯已关', 1800);
+      } else if (key === 'm') {
+        ambience.play(!ambience.on);
+        void sound();
+        room.say(heard(ambience), 2600);
+      }
+    });
+    follow(change);
     room.say('拖动环顾四周 · 滚轮抬头低头', 5000);
   })
   .catch((error: unknown) => {

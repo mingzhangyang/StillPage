@@ -102,13 +102,17 @@ button {
 button:hover { background: rgb(60 36 20 / 0.85); }
 button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 
-#look, #mine {
+#corner {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(16px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+  pointer-events: none;
 }
 
-#mine { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 54px); }
+#corner button { pointer-events: auto; }
 
 #hint {
   position: fixed;
@@ -166,9 +170,29 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 #card button { background: none; }
 #card .bring { border-color: #e9d3a6; background: #e9d3a6; color: #2a1a0e; font-weight: 600; }
 
-/* ---------- Books of one's own ---------- */
+/* A button for every book; the keyboard shows one at a time. */
+#shelf button {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 11px 22px 12px;
+  transform: translateX(-50%);
+}
 
-#import {
+#shelf button:not(:focus) { width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+#shelf b { font-size: 17px; font-weight: 600; }
+#shelf span { font-size: 14px; opacity: 0.8; }
+/* Clear of the buttons in the corner. */
+@media (max-width: 640px) { #shelf button { bottom: 194px; } }
+
+/* ---------- Panels ---------- */
+
+dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: min(660px, calc(100dvh - 32px));
   margin: auto;
@@ -184,12 +208,66 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
   touch-action: auto;
 }
 
-#import::backdrop { background: rgb(11 6 3 / 0.55); }
-
-#import h2 {
+dialog h2 {
   margin-bottom: 8px;
   font: 600 22px/1.35 "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", serif;
 }
+
+/* Light and sound: off to one side, for the room to be seen while it changes. */
+#ambience {
+  width: min(330px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+  padding: 20px 22px;
+}
+
+#ambience::backdrop { background: none; }
+#ambience fieldset { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0 0 6px; padding: 0; border: 0; }
+#ambience legend { padding: 0 0 6px; }
+#ambience .unseen { position: absolute; clip-path: inset(50%); }
+#ambience .wide { grid-column: 1 / -1; }
+#ambience fieldset label { position: relative; cursor: pointer; }
+#ambience fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#ambience fieldset span { display: grid; place-items: center; min-height: 44px; border: 1px solid #b59f78; border-radius: 12px; }
+#ambience fieldset :checked + span { border-color: #4a2412; background: #4a2412; color: #f8ecd4; }
+/* What will be heard, while sound is off. */
+#ambience form:has([name=sound]:not(:checked)) [type=checkbox]:checked + span { border-color: #4a2412; background: #dcc8a0; color: inherit; }
+#ambience fieldset :focus-visible + span { outline: 2px solid #7a4a1c; outline-offset: 2px; }
+#ambience :is(.switch, .volume) { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 48px; }
+#ambience .switch { cursor: pointer; }
+
+#ambience .switch input {
+  appearance: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border: 1px solid #8a7148;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+#ambience .switch input::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 20px;
+  border-radius: 10px;
+  background: #8a7148;
+  transition: translate 0.18s;
+}
+
+#ambience .switch input:checked { border-color: #4a2412; background: #4a2412; }
+#ambience .switch input:checked::before { background: #f8ecd4; translate: 20px 0; }
+#ambience .volume input { flex: 1; height: 44px; accent-color: #4a2412; }
+#ambience p { color: #6a5434; font-size: 14px; }
+#ambience .close { display: block; margin: 10px 0 0 auto; border-color: #b59f78; background: none; color: inherit; }
+#ambience :is(button, .switch input, .volume input):focus-visible { outline: 2px solid #7a4a1c; outline-offset: 2px; }
+
+/* ---------- Books of one's own ---------- */
+
+#import::backdrop { background: rgb(11 6 3 / 0.55); }
 
 #import textarea {
   display: block;
@@ -235,7 +313,7 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 #import .clear { margin-left: auto; border-color: transparent; color: #8c2413; }
 
 @media (prefers-reduced-motion: reduce) {
-  #curtain, #hint { transition: none; }
+  #curtain, #hint, #ambience .switch input, #ambience .switch input::before { transition: none; }
 }
 
 /* ---------- Plain page, when the room cannot be shown ---------- */
@@ -247,7 +325,7 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
   touch-action: auto;
 }
 
-.flat::after, .flat :is(#room, #look, #mine, #hint, #card) { display: none; }
+.flat::after, .flat :is(#room, #corner, #hint, #card) { display: none; }
 
 .flat main { position: static; overflow: visible; pointer-events: auto; }
 
