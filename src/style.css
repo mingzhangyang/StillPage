@@ -166,6 +166,26 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 #card button { background: none; }
 #card .bring { border-color: #e9d3a6; background: #e9d3a6; color: #2a1a0e; font-weight: 600; }
 
+/* A button for every book; the keyboard shows one at a time. */
+#shelf button {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 11px 22px 12px;
+  transform: translateX(-50%);
+}
+
+#shelf button:not(:focus) { width: 1px; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+#shelf b { font-size: 17px; font-weight: 600; }
+#shelf span { font-size: 14px; opacity: 0.8; }
+/* Clear of the buttons in the corner. */
+@media (max-width: 640px) { #shelf button { bottom: 140px; } }
+
 /* ---------- Books of one's own ---------- */
 
 #import {

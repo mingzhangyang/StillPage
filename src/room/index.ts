@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { notebookSize, sizeOf, type Volume } from './books';
 import { buildHall, solid } from './hall';
+import { byKeys, middle } from './keys';
 import { HALL } from './light';
 import { type Pick, sheetOf } from './picks';
 import { placeText } from './text';
@@ -19,6 +20,8 @@ export interface Host {
   look: HTMLButtonElement;
   /** Opens the panel for books of the reader's own; the room only shows and hides it. */
   mine: HTMLButtonElement;
+  /** Empty; the room puts a button in it for every book within reach. */
+  shelf: HTMLElement;
   hint: HTMLElement;
   /** Names the book in the hand; holds `.bring` and `.back`. */
   card: HTMLElement;
@@ -90,6 +93,8 @@ export async function enterRoom(host: Host): Promise<Room> {
   let busy = true; // hands full: a book is on its way
   let holding: Pick | null = null;
   let pending: Pick | null = null; // walking up to this book
+  let keyed = false; // the reader uses the keyboard, not a pointer
+  let keys: ReturnType<typeof byKeys> | null = null;
 
   /* ---------- The text on the open book ---------- */
 
@@ -131,6 +136,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   const draw = (now: number) => {
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     let moving = walker.step(dt, calm.matches);
+    label();
     if (hall) {
       if (pending && !walker.walking) {
         const k = pending;
@@ -141,7 +147,6 @@ export async function enterRoom(host: Host): Promise<Room> {
       if (hall.picks.tick(dt)) moving = true;
       if (hall.picks.stirred) renderer.shadowMap.needsUpdate = true;
     }
-    label();
     layText();
     render(!moving);
     frames++;
@@ -187,9 +192,10 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (look.textContent !== text) look.textContent = text;
     look.hidden = !!holding || busy;
     mine.hidden = look.hidden || !walker.seated || walker.reading;
+    keys?.show(!look.hidden && !walker.reading);
     if (!told && !walker.reading && !busy) {
       told = true;
-      say('点击地面走过去 · 垂着红丝带的书可以取下来', 9000);
+      say(keyed ? '按 Tab 选一本书 · 用 WASD 走动' : '点击地面走过去 · 垂着红丝带的书可以取下来', 9000);
     }
   };
 
@@ -297,6 +303,8 @@ export async function enterRoom(host: Host): Promise<Room> {
   };
 
   addEventListener('pointerdown', (e) => {
+    keyed = false;
+    if (!overPanel(e)) keys?.leave();
     // A mouse over the text selects it; anywhere else, and with touch, it moves the view.
     if (drag || e.button !== 0 || overPanel(e) || (e.pointerType === 'mouse' && overText(e))) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
@@ -356,6 +364,11 @@ export async function enterRoom(host: Host): Promise<Room> {
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || within(e, 'dialog')) return;
     const key = e.key.toLowerCase();
+    if (key === 'tab') {
+      if (keys?.tab(e.shiftKey)) e.preventDefault();
+      return;
+    }
+    if (key in ARROWS || WALK_KEYS.includes(key)) keyed = true;
     if (key === 'escape' || key === 'home') {
       if (busy) return;
       if (holding) void putBack();
@@ -363,9 +376,10 @@ export async function enterRoom(host: Host): Promise<Room> {
       else walker.lookAt(0, READING);
     } else if (WALK_KEYS.includes(key) || (key in ARROWS && !walker.seated)) {
       if (busy) return;
-      if (holding) void putBack();
       pending = null;
+      keys?.leave();
       walker.keys.add(key);
+      if (holding) void putBack();
     } else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
     else return;
     e.preventDefault();
@@ -380,6 +394,13 @@ export async function enterRoom(host: Host): Promise<Room> {
     curtain.classList.toggle('on', on);
     await wait(calm.matches ? 60 : 380);
   };
+  /** A button that is hidden loses the keyboard; give it to the one to go on from. */
+  const goOn = (k?: Pick) => {
+    label();
+    if (!keyed) return;
+    if (k) keys?.focus(k);
+    else look.focus({ preventScroll: true });
+  };
   const sitDown = async () => {
     busy = true;
     await cover(true);
@@ -387,6 +408,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     wake();
     await cover(false);
     busy = false;
+    goOn();
     wake();
   };
 
@@ -414,6 +436,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   /** A click on a book: on the desk it opens; to one on a shelf the reader goes over and takes it down. */
   const choose = async (k: Pick) => {
     point(null);
+    if (k.where === 'moving') return; // still on its way back
     if (k.where === 'open') {
       if (!walker.seated) await sitDown();
       if (!walker.reading) walker.lookAt(0, READING);
@@ -430,6 +453,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       await swap(k);
       walker.lookAt(0, READING);
       busy = false;
+      goOn();
       wake();
       return;
     }
@@ -469,7 +493,9 @@ export async function enterRoom(host: Host): Promise<Room> {
     holding = null;
     card.hidden = true;
     wake();
-    await picks.giveBack(k);
+    const back = picks.giveBack(k);
+    if (!walker.keys.size) goOn(k); // or else the reader walks off
+    await back;
   };
 
   /** A book of the reader's own stays on its shelf; the notebook tells what they marked in it. */
@@ -488,6 +514,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (!there) await swap(notes);
     walker.lookAt(0, READING);
     busy = false;
+    goOn();
     wake();
   };
   const bring = async () => {
@@ -509,16 +536,43 @@ export async function enterRoom(host: Host): Promise<Room> {
     await picks.setDown(k);
     walker.lookAt(0, READING);
     busy = false;
+    goOn();
     if (gone.length) say(`桌上放不下了，${host.about(gone[0].volume.id).title}已放回书架`);
     wake();
   };
   card.querySelector('.bring')!.addEventListener('click', () => void bring());
   card.querySelector('.back')!.addEventListener('click', () => void putBack());
-  look.addEventListener('click', () => {
+  look.addEventListener('click', (e) => {
     if (busy) return;
+    keyed = e.detail === 0;
     if (!walker.seated) void sitDown();
     else walker.lookAt(0, walker.reading ? AHEAD : READING);
     wake();
+  });
+
+  let taught = false;
+  keys = byKeys(host.shelf, {
+    camera,
+    list: picks.list,
+    stock: host.books.length,
+    about: host.about,
+    onFocus(k) {
+      if (!k) { point(null); return; }
+      keyed = true;
+      // Another one after all.
+      if (pending) { pending = null; walker.halt(); }
+      point(k);
+      walker.face(middle(k));
+      wake();
+      if (!taught) say('← → 换一本 · 回车取书', 6000);
+      taught = true;
+    },
+    onChoose(k, byKey) {
+      if (busy || holding) return;
+      keyed = byKey;
+      pending = null;
+      void choose(k);
+    },
   });
 
   if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene, camera, walker, picks, hall: built, solid, wake, choose, bring, putBack, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: pending?.volume.id ?? null }) } });

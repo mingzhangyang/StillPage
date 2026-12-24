@@ -190,7 +190,9 @@ export class Walker {
     const dx = at.x - this.neck.x;
     const dz = at.z - this.neck.z;
     const yaw = Math.atan2(-dx, -dz);
-    this.lookAt(yaw + Math.PI * 2 * Math.round((this.look.yaw - yaw) / (Math.PI * 2)), Math.atan2(at.y - STANDING - EYES.y, Math.hypot(dx, dz)) * 0.8);
+    const pitch = Math.atan2(at.y - (this.seated ? SEAT.y : STANDING) - EYES.y, Math.hypot(dx, dz)) * 0.8;
+    // Any lower, and someone sitting would bend over the open book.
+    this.lookAt(yaw + Math.PI * 2 * Math.round((this.look.yaw - yaw) / (Math.PI * 2)), this.seated ? Math.max(pitch, -0.45) : pitch);
   }
 
   /** Over a single page, come to rest on one page or the other, not between. */

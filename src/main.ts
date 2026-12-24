@@ -111,6 +111,7 @@ whenVisible()
       spread: SPREAD,
       look: byId<HTMLButtonElement>('look'),
       mine: byId<HTMLButtonElement>('mine'),
+      shelf: byId('shelf'),
       hint: byId('hint'),
       card: byId('card'),
       curtain: byId('curtain'),

@@ -33,12 +33,13 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 | Arrow keys / 方向键 | Look around; walk and turn once you are up / 坐着时环顾，起身后走动和转身 |
 | Click a book with a red ribbon / 点击垂着红丝带的书 | Take it down, then bring it to the desk or put it back / 取下来，再带回桌上或放回书架 |
 | Click a closed book on the desk / 点击桌上合着的书 | Open that one / 换这本来读 |
+| Tab, then ← →, Enter / Tab，再按 ← →、回车 | With your head up: find the book in front of you, go on to others, take it / 抬头后：选中眼前的书、换一本、取下来 |
 | Esc | Put the book back, return to the desk, bend over the book / 放回手里的书、回到书桌、低头看书 |
 | Drag across the text with a mouse / 用鼠标划过正文 | Select it / 选中文字 |
 
-A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight. Taking a book from a shelf needs a mouse or a touch screen for now.
+A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight.
 
-每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。目前从书架取书需要用鼠标或触屏。
+每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。
 
 `?p=<id>` opens a specific book, for example `?p=tang-shi`, and `&page=<n>` a specific page of it, for example `?p=tang-shi&page=48`. The ids are in [`src/library.ts`](src/library.ts).
 
