@@ -33,6 +33,8 @@ export interface Host {
   desk: () => string[];
   /** A book was laid open on the desk: remember it, and answer with those that have to make room. */
   place: (id: string) => string[];
+  /** Fetch the text of a book. `open` needs it, but makes do without. */
+  ready: (id: string) => Promise<void>;
   /** Set the text of a book. `unit`: screen pixels to a pixel of `spread` while reading. */
   open: (id: string, unit: number) => void;
   /** The same text for another screen; false if it can stay as it is. */
@@ -412,6 +414,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       busy = true;
       if (walker.reading) walker.lookAt(0, DESK_VIEW);
       wake();
+      await host.ready(k.volume.id);
       host.place(k.volume.id);
       await picks.swap(k);
       walker.lookAt(0, READING);
@@ -429,6 +432,7 @@ export async function enterRoom(host: Host): Promise<Room> {
 
   const reach = async (k: Pick) => {
     busy = true;
+    void host.ready(k.volume.id);
     hint.classList.remove('on');
     walker.halt();
     walker.face(k.home.p.clone().add(new THREE.Vector3(0, k.size.y / 2, 0)));
@@ -459,7 +463,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (!k || busy) return;
     busy = true;
     card.hidden = true;
-    await cover(true);
+    await Promise.all([cover(true), host.ready(k.volume.id)]);
     holding = null;
     const gone = host.place(k.volume.id).map(byId);
     picks.makeRoom(gone);
@@ -491,7 +495,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     say,
     async restock(read) {
       busy = true;
-      await cover(true);
+      await Promise.all([cover(true), host.ready(host.desk()[0])]);
       setOut();
       walker.sitDown(read ? DESK_VIEW : AHEAD);
       picks.tick(0);

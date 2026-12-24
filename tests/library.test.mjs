@@ -1,15 +1,19 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
-let vite, notebooks, library, desk, page;
+let vite, notebooks, library, lengths, places, desk, page;
+/** The parts of every book. */
+const texts = {};
 before(async () => {
   vite = await createServer({
     configFile: false, appType: 'custom', logLevel: 'error',
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, library, desk, page] = await Promise.all(['notebooks', 'passages', 'desk', 'page'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page'].map(load));
+  for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
 
@@ -84,18 +88,87 @@ test('whatever holds no book is named, not guessed at', () => {
 
 /* ---------- The library ---------- */
 
-test('every passage is complete, and says where it comes from', () => {
-  const { passages } = library;
-  assert.equal(new Set(passages.map(p => p.id)).size, passages.length);
-  for (const p of passages) {
-    assert.ok(p.book && p.author && p.heading && p.page > 0, p.id);
-    assert.match(p.id, /^[a-z-]+$/);
-    assert.match(p.cloth, /^#[\da-f]{6}$/, p.id);
-    assert.match(p.source, /^https:\/\//, p.id);
-    assert.ok(p.paragraphs.join('').length > (p.lang === 'en' ? 1000 : 240), p.id);
-    assert.equal((p.paragraphs.join('').match(/_/g) ?? []).length % 2, 0, `${p.id}: italics never end`);
-    assert.equal(/[A-Za-z]{4}/.test(p.paragraphs.join('')), p.lang === 'en', p.id);
+test('every book is there in full, and says where it comes from', async () => {
+  assert.equal(new Set(library.map(b => b.id)).size, library.length);
+  assert.deepEqual(Object.keys(lengths).sort(), library.map(b => b.id).sort());
+  assert.deepEqual((await readdir(new URL('../public/books', import.meta.url))).filter(f => f !== 'README.txt').sort(), library.flatMap(b => lengths[b.id].map((_, i) => `${b.id}.${i}.txt`)).sort());
+  for (const b of library) {
+    assert.ok(b.book && b.author, b.id);
+    assert.match(b.id, /^[a-z-]+$/);
+    assert.match(b.cloth, /^#[\da-f]{6}$/, b.id);
+    assert.match(b.source, /^https:\/\//, b.id);
+    assert.deepEqual(texts[b.id].map(t => t.length), lengths[b.id], b.id);
+    for (const [i, text] of texts[b.id].entries()) {
+      const where = `${b.id}.${i}`;
+      assert.ok(Buffer.byteLength(text) < 80_000, `${where} is slow to load`);
+      assert.match(text, i ? /^#~? \S/ : /^# \S/, where);
+      assert.ok(text.endsWith('\n') && !/\n\n|\r|\ufffd|<|\{\{|\[\[/.test(text), where);
+      for (const line of text.trimEnd().split('\n')) {
+        assert.match(line, /^(#~? |## |@ |> )?[^\s#@>~]/, where);
+        assert.equal(line.split('_').length % 2, 1, `${where}: italics never end: ${line.slice(0, 80)}`);
+      }
+      assert.equal(/[A-Za-z]{4}/.test(text), b.lang === 'en', where);
+    }
   }
+});
+
+test('the lines everybody knows are in their books', () => {
+  const known = {
+    'lun-yu': ['学而时习之', '吾十有五而志于学', '不知命，无以为君子也'], 'yi-jing': ['天行健'], 'dao-de-jing': ['上善若水', '信言不美'],
+    'zhuang-zi': ['水击三千里', '吾生也有涯'], 'meng-zi': ['何必曰利', '生于忧患'], 'da-xue': ['在明明德'], 'zhong-yong': ['天命之谓性'],
+    'shi-jing': ['窈窕淑女', '蒹葭苍苍'], 'sun-zi': ['知彼知己', '兵者，诡道也'], 'zhan-guo-ce': ['父母之爱子，则为之计深远', '图穷而匕首见'],
+    'huai-nan-zi': ['福之为祸，祸之为福', '往古之时，四极废'], 'chuan-xi-lu': ['知是行之始', '此花不在你的心外'], 'shi-shuo': ['何可一日无此君'],
+    'tang-shi': ['床前明月光', '国破山河在', '同是天涯沦落人'], 'gu-wen': ['惟江上之清风', '先天下之忧而忧'], dongpo: ['但少闲人如吾两人'], 'tao-an': ['湖中人鸟声俱绝'],
+    'fu-sheng': ['事如春梦了无痕'], 'hong-lou': ['满纸荒唐言', '质本洁来还洁去'], 'lao-can': ['大明湖'],
+    walden: ['to live deliberately'], 'pride-and-prejudice': ['a truth universally acknowledged', 'uniting them'], 'jane-eyre': ['Reader, I married him'],
+    'looking-glass': ['’Twas brillig'], 'moby-dick': ['Call me Ishmael', 'only found another orphan'], 'great-expectations': ['no shadow of another parting'],
+    odyssey: ['Tell me, O Muse'], meditations: ['Betimes in the morning'], nature: ['transparent eye-ball'], origin: ['endless forms most beautiful'],
+  };
+  for (const { id } of library) for (const line of known[id]) {
+    assert.ok(texts[id].some(t => t.replace(/_/g, '').includes(line)), `${id}: ${line}`);
+  }
+});
+
+const lie = (book, number) => {
+  const { part, at } = places.find(book, number);
+  return { ...book, ...places.begin(texts[book.id][part], at, book.lang), page: number };
+};
+
+test('every page of a book can come up, in order, and each begins where one can begin', () => {
+  for (const b of library) {
+    const last = places.lastPage(b);
+    let before = 0;
+    const seen = new Set();
+    for (let n = 2; n <= last; n += 2) {
+      const { part, at } = places.find(b, n);
+      assert.ok(at >= 0 && at < lengths[b.id][part], `${b.id} ${n}`);
+      assert.ok(part * 1e6 + at >= before, `${b.id} ${n}`);
+      before = part * 1e6 + at;
+      seen.add(part);
+      const place = lie(b, n);
+      const whole = texts[b.id][part].split('\n');
+      const [first] = place.lines;
+      assert.ok(place.chapter, `${b.id} ${n}: no chapter`);
+      assert.ok(whole.some(l => l.startsWith('#') && l.endsWith(place.chapter)), `${b.id} ${n}`);
+      if (place.continued) {
+        assert.ok(whole.some(l => l.endsWith(first.replace(/^_/, '')) && l !== first), `${b.id} ${n}`);
+        assert.doesNotMatch(first, /^[，。、；：？！”’）》,.;:!?\s]/, `${b.id} ${n}`);
+      } else if (!first.startsWith('> ')) assert.ok(whole.includes(first), `${b.id} ${n}`);
+      assert.ok(place.lines.every(l => !l.startsWith('#~') && l.split('_').length % 2), `${b.id} ${n}`);
+    }
+    assert.equal(seen.size, lengths[b.id].length, `${b.id}: a part that never opens`);
+    assert.equal(lie(b, 2).lines[0], texts[b.id][0].split('\n')[0], `${b.id} does not begin at its beginning`);
+  }
+});
+
+test('italics and stanzas that are entered halfway stay what they are', () => {
+  const long = `# One\n${'Plain words here. '.repeat(40)}_${'Slanted words here. '.repeat(40)}_ ${'More words. '.repeat(400)}\n`;
+  const { lines, continued } = places.begin(long, 1000, 'en');
+  assert.ok(continued && lines[0].startsWith('_Slanted'));
+  const poem = `# 一\n## 诗\n> ${Array.from({ length: 200 }, (_, i) => `第${i}句诗在这里，对句也在这里。`).join('|')}\n`;
+  const place = places.begin(poem, 1500, 'zh-CN');
+  assert.match(place.lines[0], /^> 第\d+句诗/);
+  assert.equal(place.continued, false);
 });
 
 /** Widths much like those of a real serif. */
@@ -107,39 +180,41 @@ const linesOf = spread => spread.blocks.flatMap(b => b.lines);
 const wordsOf = spread => linesOf(spread).map(l => l.runs.map(r => (r.spaced ? ' ' : '') + r.text).join('')).join('\n');
 
 test('every spread stays on its two pages and never starts a line with a stop', () => {
-  for (const p of library.passages) for (const scale of [1, 1.1, 1.4, 1.7]) {
+  for (const b of library) for (const scale of [1, 1.1, 1.4, 1.7]) for (let k = 0; k < 24; k++) {
+    const p = lie(b, 2 * Math.floor(k / 23 * (places.lastPage(b) / 2 - 1)) + 2);
     const lines = linesOf(page.compose(p, measure, scale));
-    assert.ok(lines.some(l => l.page === 1), `${p.id} ×${scale} fills only one page`);
+    assert.ok(lines.some(l => l.page === 1), `${p.id} ${p.page} ×${scale} fills only one page`);
     for (const l of lines) {
       const last = l.runs.at(-1);
       const [from, to] = l.page ? [942, 1662] : [92, 822];
       // A stop may hang in the margin; its ink is in the left half of its square.
-      assert.ok(l.runs[0].x >= from - 1 && last.x + last.width / 2 <= to && l.y <= 1108, `${p.id} ×${scale}: ${wordsOf({ blocks: [{ lines: [l] }] })}`);
-      assert.ok(!'，。、；：？！”’）》'.includes(l.runs[0].text), `${p.id} ×${scale}`);
+      assert.ok(l.runs[0].x >= from - 1 && last.x + last.width / 2 <= to && l.y <= 1108, `${p.id} ${p.page} ×${scale}: ${wordsOf({ blocks: [{ lines: [l] }] })}`);
+      assert.ok(!'，。、；：？！”’）》'.includes(l.runs[0].text), `${p.id} ${p.page} ×${scale}`);
     }
   }
 });
 
-test('the line a passage was chosen for can be seen, on a phone too', () => {
-  const known = {
-    'xue-er': '学而时习之', 'wei-zheng': '吾十有五而志于学', 'yi-jing': '天行健', 'dao-de-jing': '上善若水', 'zhuang-zi': '水击三千里',
-    'chuan-xi-lu': '知是行之始', 'gu-wen': '惟江上之清风', walden: 'to live deliberately', 'pride-and-prejudice': 'a truth universally acknowledged',
-  };
-  for (const [id, line] of Object.entries(known)) for (const scale of [1, 1.1, 1.4]) {
-    const text = wordsOf(page.compose(library.passages.find(p => p.id === id), measure, scale));
-    const flat = s => s.replace(/\s/g, '');
-    assert.ok(flat(text).includes(flat(line)), `${id} ×${scale}`);
+test('a heading is never left alone at the foot of a page, and a short poem is not cut in two', () => {
+  for (const b of library) for (let n = 2; n <= places.lastPage(b); n += 2) {
+    const { blocks } = page.compose(lie(b, n), measure, 1);
+    for (const [i, block] of blocks.entries()) if (/^h/.test(block.tag)) {
+      assert.ok(i < blocks.length - 1 && blocks[i + 1].lines[0].page === block.lines[0].page, `${b.id} ${n}: ${wordsOf({ blocks: [block] })}`);
+    }
   }
+  const poems = library.find(b => b.id === 'tang-shi');
+  const cut = (n) => page.compose(lie(poems, n), measure, 1).blocks.some((b, i, all) => b.tag === 'p' && all[i - 2]?.tag === 'h2' && b.lines.length < 13 && new Set(b.lines.map(l => l.page)).size > 1);
+  const pages = Array.from({ length: places.lastPage(poems) / 2 }, (_, i) => 2 * i + 2);
+  assert.ok(pages.filter(cut).length < pages.length / 5);
 });
 
 test('one’s own book shows its marks, and falls open where enough is left to read', () => {
   const marks = Array.from({ length: 30 }, (_, i) => ({ chapter: '第一章', text: `第${i}条划线，` + '字'.repeat(40), note: i === 29 ? '想法' : '', date: '' }));
-  const own = { id: 'me:1', lang: 'zh-CN', book: '书', author: '', heading: '我的划线', page: 0, cloth: '#000000', source: '', paragraphs: [], marks };
+  const own = { id: 'me:1', lang: 'zh-CN', book: '书', author: '', chapter: '我的划线', page: 0, continued: false, cloth: '#000000', source: '', lines: [], marks };
   assert.equal(page.anywhere(marks, 0), 0);
   const last = page.anywhere(marks, 0.9999);
   assert.ok(last > 10 && last < 29);
-  assert.ok(wordsOf(page.compose(own, measure, 1, last)).includes(`第${last}条`));
-  assert.ok(wordsOf(page.compose(own, measure, 1, last)).includes('想法'));
+  assert.ok(wordsOf(page.compose({ ...own, marks: marks.slice(last) }, measure)).includes(`第${last}条`));
+  assert.ok(wordsOf(page.compose({ ...own, marks: marks.slice(last) }, measure)).includes('想法'));
   assert.equal(page.anywhere([], 0.5), 0);
   assert.ok(wordsOf(page.compose({ ...own, marks: [] }, measure)).includes('书'));
 });
@@ -184,12 +259,11 @@ test('the desk is kept for the day, holds five books, and starts afresh the next
   }
 });
 
-test('an address opens its passage; a book with two places has one for each day', () => {
+test('an address opens its book, whatever else was on the desk', () => {
   const { Desk } = desk;
-  const asked = new Desk(null, 3, 'wei-zheng');
-  assert.equal(asked.passage(asked.ids[0]).id, 'wei-zheng');
+  const store = storage();
+  assert.equal(new Desk(store, 3, 'tang-shi').ids[0], 'tang-shi');
   assert.deepEqual(new Desk(null, 3, 'nonsense').ids, new Desk(null, 3).ids);
-  assert.deepEqual(new Set([3, 4].map(day => new Desk(null, day).passage('xue-er').id)), new Set(['xue-er', 'wei-zheng']));
 });
 
 test('books of one’s own are kept in this browser until they are taken away', () => {
@@ -217,6 +291,6 @@ test('a browser that keeps nothing, or not enough, is no obstacle', () => {
     const d = new Desk(store, 5);
     assert.equal(d.lasting, lasting);
     assert.deepEqual(d.shelve([a], ownId(a)), { left: 0, saved: false });
-    assert.equal(d.passage(d.ids[0]).marks.length, 2000);
+    assert.equal(d.own(d.ids[0]).marks.length, 2000);
   }
 });

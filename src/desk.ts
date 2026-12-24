@@ -1,5 +1,5 @@
-import { merge, type Notebook } from './notebooks';
-import { type Passage, passages } from './passages';
+import { type Book, library } from './library';
+import { type Mark, merge, type Notebook } from './notebooks';
 
 /** Most books that lie on the desk at once, the open one included. */
 export const ROOM = 5;
@@ -9,16 +9,16 @@ export const SHELF = 40;
 const DESK = 'stillpage-desk';
 const NOTES = 'stillpage-notes';
 
-/** Each book once. */
-const books = passages.filter((p, i) => passages.findIndex((q) => q.book === p.book) === i);
+/** A book of the reader's own, made of what they marked in it. */
+export interface Own extends Book { marks: Mark[] }
 
 /** Every book has its day before the first comes round again, neighbours on the shelf well apart. */
 const daily = (() => {
-  const n = books.length;
+  const n = library.length;
   const divisor = (a: number, b: number): number => (b ? divisor(b, a % b) : a);
   let stride = Math.round(n * 0.38);
   while (divisor(stride, n) > 1) stride++;
-  return (day: number) => books[(((day * stride) % n) + n) % n].id;
+  return (day: number) => library[(((day * stride) % n) + n) % n].id;
 })();
 
 const hash = (text: string) => {
@@ -29,16 +29,13 @@ const hash = (text: string) => {
 const CLOTH = ['#2b3f52', '#5b2a26', '#2f4a3c', '#5c4526', '#463353', '#1f4650', '#6a3a2a', '#39422a', '#33375a', '#5a2f3c'];
 
 export const ownId = (b: Notebook) => `me:${hash(`${b.book}|${b.author}`).toString(36)}`;
-const asPassage = (b: Notebook): Passage => ({
+const asBook = (b: Notebook): Own => ({
   id: ownId(b),
   lang: /[一-鿿]/.test(b.book) ? 'zh-CN' : 'en',
   book: b.book,
   author: b.author,
-  heading: '我的划线',
-  page: 0,
   cloth: CLOTH[hash(b.book) % CLOTH.length],
   source: '',
-  paragraphs: [],
   marks: b.marks,
 });
 
@@ -52,28 +49,27 @@ export const dayOf = (now: Date) => Math.floor(Date.UTC(now.getFullYear(), now.g
  */
 export class Desk {
   /** Books that can be taken from the shelves. */
-  readonly books = books;
+  readonly books = library;
   /** The reader's own. */
-  mine: Passage[] = [];
+  mine: Own[] = [];
   /** What lies on the desk now, the open book first. */
   ids: string[];
   /** Whether this page may keep anything at all. */
   readonly lasting: boolean;
   private notebooks: Notebook[];
 
-  constructor(private readonly store: Storage | null, private readonly day: number, private readonly wanted: string | null = null) {
+  constructor(private readonly store: Storage | null, private readonly day: number, wanted: string | null = null) {
     this.lasting = this.keep('stillpage-try', 1);
     if (this.lasting) store!.removeItem('stillpage-try');
     this.notebooks = this.stored();
-    this.mine = this.notebooks.map(asPassage);
+    this.mine = this.notebooks.map(asBook);
 
     const kept = this.read(DESK) as { day?: number; books?: unknown } | null;
     const ids = Array.isArray(kept?.books) ? (kept.books as unknown[]).filter((id): id is string => typeof id === 'string') : [];
     const sound = kept?.day === day && ids.length >= 3 && ids.length <= ROOM && new Set(ids).size === ids.length && ids.every((id) => this.has(id));
     this.ids = sound ? ids : this.usual();
-    // A passage asked for by address opens, whatever was on the desk.
-    const asked = passages.find((p) => p.id === wanted);
-    if (asked) this.open(books.find((p) => p.book === asked.book)!.id);
+    // A book asked for by address opens, whatever was on the desk.
+    if (library.some((b) => b.id === wanted)) this.open(wanted!);
   }
 
   /** Today's book, then yesterday's and the day before's, or one of the reader's own. */
@@ -83,16 +79,15 @@ export class Desk {
   }
 
   has(id: string): boolean {
-    return [...books, ...this.mine].some((p) => p.id === id);
+    return [...library, ...this.mine].some((b) => b.id === id);
   }
 
-  /** The place where a book opens today. */
-  passage(id: string): Passage {
-    const own = this.mine.find((p) => p.id === id);
-    if (own) return own;
-    const { book } = books.find((p) => p.id === id)!;
-    const places = passages.filter((p) => p.book === book);
-    return places.find((p) => p.id === this.wanted) ?? places[this.day % places.length];
+  own(id: string): Own | undefined {
+    return this.mine.find((b) => b.id === id);
+  }
+
+  book(id: string): Book {
+    return this.own(id) ?? library.find((b) => b.id === id)!;
   }
 
   /** Lay a book open on the desk; answers with the ones that have to go back to their shelves. */
@@ -120,7 +115,7 @@ export class Desk {
 
   private replace(notebooks: Notebook[], show: string | null): boolean {
     this.notebooks = notebooks;
-    this.mine = notebooks.map(asPassage);
+    this.mine = notebooks.map(asBook);
     const saved = notebooks.length ? this.keep(NOTES, notebooks) : this.drop(NOTES);
     this.ids = this.ids.filter((id) => this.has(id));
     if (show && this.has(show)) this.open(show);

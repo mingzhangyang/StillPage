@@ -3,9 +3,9 @@
 > A little world between pages.  
 > 书页之间，自有一方天地。
 
-StillPage is a quiet place to land: you are sitting at a library desk with an open book in front of you. Look down to read it, or get up, walk between the bookcases and bring another one back. Books you have read in WeRead can stand there too, open at your own highlights. It is not an e-reader. There is no page turning and no progress tracking.
+StillPage is a quiet place to land: you are sitting at a library desk with a book in front of you, open at any one of its pages. Look down to read it, or get up, walk between the bookcases and bring another one back. Books you have read in WeRead can stand there too, open at your own highlights. It is not an e-reader. There is no page turning and no progress tracking.
 
-StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本摊开的书；也可以起身走进书架之间，取一本带回桌上。你在微信读书里读过的书也能放上书架，翻开就是自己的划线和想法。它不是阅读器，不翻页，也不记录进度。
+StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本随手翻开的书；也可以起身走进书架之间，取一本带回桌上。你在微信读书里读过的书也能放上书架，翻开就是自己的划线和想法。它不是阅读器，不翻页，也不记录进度。
 
 ## Run / 运行
 
@@ -36,13 +36,13 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 | Esc | Put the book back, return to the desk, bend over the book / 放回手里的书、回到书桌、低头看书 |
 | Drag across the text with a mouse / 用鼠标划过正文 | Select it / 选中文字 |
 
-A different book lies open each day. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight. Taking a book from a shelf needs a mouse or a touch screen for now.
+A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight. Taking a book from a shelf needs a mouse or a touch screen for now.
 
-每天翻开一本不同的书。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。目前从书架取书需要用鼠标或触屏。
+每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。目前从书架取书需要用鼠标或触屏。
 
-`?p=<id>` opens a specific passage, for example `?p=chuan-xi-lu`. The ids are in [`src/passages.ts`](src/passages.ts).
+`?p=<id>` opens a specific book, for example `?p=tang-shi`, and `&page=<n>` a specific page of it, for example `?p=tang-shi&page=48`. The ids are in [`src/library.ts`](src/library.ts).
 
-用 `?p=<id>` 可以指定一段，编号见 [`src/passages.ts`](src/passages.ts)。
+用 `?p=<id>` 可以指定一本书，再加 `&page=<n>` 可以指定页码，例如 `?p=tang-shi&page=48`。编号见 [`src/library.ts`](src/library.ts)。
 
 ## Your own books / 放入自己的书
 
@@ -63,9 +63,16 @@ Up to 40 books stand on their own shelf, in the first bookcase on the right. Eve
 
 ## Content / 内容
 
-The library's 27 books that can be opened live in [`src/passages.ts`](src/passages.ts): public-domain texts from Project Gutenberg and Chinese Wikisource, with the source of each recorded alongside it. Chinese passages were converted to simplified characters where needed. Page numbers are decorative. The other spines carry titles of real works but do not open.
+Thirty books can be opened, and every one of them is there in full:
 
-馆内可以翻开的 27 本书都是公版文本，来自 Project Gutenberg 和中文维基文库，出处记录在各段旁边。其余书脊上是真实的书名，但不能翻开。
+馆内有三十本书可以翻开，每一本都是全文：
+
+- 论语、易经、道德经、庄子、孟子、大学、中庸、诗经、孙子兵法、战国策、淮南子、传习录、世说新语、唐诗三百首、古文观止、东坡志林、陶庵梦忆、浮生六记、红楼梦、老残游记
+- *Pride and Prejudice*, *Walden*, *Jane Eyre*, *Through the Looking-Glass*, *Moby-Dick*, *Great Expectations*, *The Odyssey*, *Meditations*, *Nature*, *On the Origin of Species*
+
+The works are in the public domain. The texts come from Project Gutenberg and Chinese Wikisource (CC BY-SA 4.0); [`public/books/README.txt`](public/books/README.txt) names the source of each and what was changed, and [`scripts/books`](scripts/books/README.md) makes them. They take 13 MB, about 5 MB compressed, but only the part around the open page is loaded, some 30 KB. Page numbers follow the length of the text, not any printed edition. The other spines carry titles of real works but do not open.
+
+作品均已进入公有领域，文本来自 Project Gutenberg 和中文维基文库（CC BY-SA 4.0）。各书出处和改动见 [`public/books/README.txt`](public/books/README.txt)，由 [`scripts/books`](scripts/books/README.md) 生成。全部文本 13 MB，压缩后约 5 MB，打开时只加载所在的一小部分（约 30 KB）。页码按文字长度推算，与任何纸本无关。其余书脊上是真实的书名，但不能翻开。
 
 ## Artwork / 素材
 

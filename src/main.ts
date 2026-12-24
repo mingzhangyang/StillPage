@@ -1,21 +1,63 @@
 import { Desk, dayOf, SHELF } from './desk';
-import { anywhere, compose, copyWhole, draw, flow, lay, type Measure, SIZE, SPREAD, type Spread } from './page';
+import type { Book } from './library';
+import { anywhere, compose, copyWhole, draw, flow, lay, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
-import type { Passage } from './passages';
+import { lastPage, read } from './places';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Some browsers forbid even asking for storage. */
-function storage(): Storage | null {
+function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
   try {
-    return localStorage;
+    return window[kind];
   } catch {
     return null;
   }
 }
 
-/** One book per local calendar day; `?p=<id>` opens a specific passage. */
-const desk = new Desk(storage(), dayOf(new Date()), new URLSearchParams(location.search).get('p'));
+/* ---------- Which book, and where it lies open ---------- */
+
+/** `?p=<id>` opens a book, `&page=<n>` at that page. */
+const asked = new URLSearchParams(location.search);
+/** Excerpts had addresses before the library had whole books. */
+const FORMER: Record<string, string> = { 'xue-er': 'lun-yu', 'wei-zheng': 'lun-yu' };
+const wanted = asked.get('p');
+
+/** One book per local calendar day. */
+const desk = new Desk(storage('localStorage'), dayOf(new Date()), wanted && (FORMER[wanted] ?? wanted));
+
+/** The page to open, when it is not to be just any: `<id> <page>`. */
+const LAST = 'stillpage-page';
+let bidden = asked.has('page') ? `${desk.ids[0]} ${asked.get('page')}` : '';
+try {
+  // The browser may take the room away from a tab that stays in the background: after that, the same page again.
+  const tab = storage('sessionStorage');
+  bidden = tab?.getItem(LAST) ?? bidden;
+  tab?.removeItem(LAST);
+} catch { /* then it is another page */ }
+
+/** Books that lie open somewhere. Every time this page is loaded, that is somewhere else. */
+const places = new Map<string, Passage>();
+async function ready(id: string): Promise<void> {
+  if (places.has(id) || desk.own(id)) return;
+  const book = desk.book(id);
+  const last = lastPage(book);
+  const [which, number] = bidden.split(' ');
+  const page = which === id && Number(number) > 0 ? Math.min(2 * Math.floor(Number(number) / 2) || 2, last) : 2 * Math.ceil(Math.random() * (last / 2)) || 2;
+  try {
+    places.set(id, { ...book, ...await read(book, page) });
+  } catch (error) {
+    console.warn('No text:', error);
+  }
+}
+function passage(id: string): Passage {
+  const nowhere = { chapter: '', page: 0, lines: [], continued: false };
+  const own = desk.own(id);
+  // One's own book falls open somewhere else each time.
+  if (own) return { ...own, ...nowhere, chapter: '我的划线', marks: own.marks.slice(anywhere(own.marks, Math.random())) };
+  const book = desk.book(id);
+  return places.get(id) ?? { ...book, ...nowhere, lines: [`# ${book.book}`, '@ 没有取到这本书的文字，请检查网络后刷新'] };
+}
 
 /* ---------- The open spread ---------- */
 
@@ -27,17 +69,16 @@ const measure: Measure = (font, words) => {
   return pen.measureText(words).width;
 };
 let open: Passage;
-let from = 0;
 let scale = 1;
 let spread: Spread;
 const set = () => {
-  spread = compose(open, measure, scale, from);
+  spread = compose(open, measure, scale);
   lay(text, spread);
 };
 /** Small screens show the book smaller, so its type is set larger. */
 const scaleFor = (unit: number) => Math.round(Math.min(Math.max(16 / (SIZE * unit), 1), 1.7) * 20) / 20;
 
-const nameOf = (p: Passage) => (p.lang === 'en' ? p.book : `《${p.book}》`);
+const nameOf = (p: Pick<Book, 'lang' | 'book'>) => (p.lang === 'en' ? p.book : `《${p.book}》`);
 const named = (p: Passage) => {
   print.setAttribute('aria-label', [nameOf(p), p.author].filter(Boolean).join(' '));
 };
@@ -51,11 +92,16 @@ function whenVisible(): Promise<void> {
 }
 
 copyWhole(text);
+byId('room').addEventListener('webglcontextlost', () => {
+  try {
+    if (open.page) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
+  } catch { /* then it is another page */ }
+});
 
 // Without WebGL, or if the room fails to load, the page is still there to read.
 whenVisible()
-  .then(() => import('./room'))
-  .then(({ enterRoom }) =>
+  .then(() => Promise.all([import('./room'), ready(desk.ids[0])]))
+  .then(([{ enterRoom }]) =>
     enterRoom({
       canvas: byId<HTMLCanvasElement>('room'),
       print,
@@ -72,12 +118,12 @@ whenVisible()
       place(id) {
         const gone = desk.open(id);
         desk.save();
+        for (const other of gone) places.delete(other);
         return gone;
       },
+      ready,
       open(id, unit) {
-        open = desk.passage(id);
-        // One's own book falls open somewhere else each time.
-        from = open.marks ? anywhere(open.marks, Math.random()) : 0;
+        open = passage(id);
         scale = scaleFor(unit);
         named(open);
         set();
@@ -90,8 +136,9 @@ whenVisible()
       },
       draw: (sharp) => draw(spread, sharp),
       about(id) {
-        const p = desk.passage(id);
-        return { title: nameOf(p), line: [p.author, p.marks ? countOf(p.marks) : p.heading.replace(/\u3000/g, ' ')].filter(Boolean).join(' · ') };
+        const own = desk.own(id);
+        const book = desk.book(id);
+        return { title: nameOf(book), line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · ') };
       },
     }),
   )
@@ -101,7 +148,7 @@ whenVisible()
   })
   .catch((error: unknown) => {
     console.warn('Showing the page without the room:', error);
-    open ??= desk.passage(desk.ids[0]);
+    open ??= passage(desk.ids[0]);
     named(open);
     flow(text, open);
     document.body.classList.add('flat');

@@ -1,5 +1,6 @@
 import type { Mark } from './notebooks';
-import type { Passage } from './passages';
+import type { Book } from './library';
+import type { Place } from './places';
 
 /*
  * Sets one open spread. The same layout is drawn on the pages of the 3D book and laid
@@ -15,6 +16,9 @@ const TOP = 132;
 const FOOT = 1104;
 /** Size of the type, before it is enlarged for small screens. */
 export const SIZE = 30;
+
+/** What lies open: a place in a book, or the reader's own highlights and thoughts. */
+export type Passage = Pick<Book, 'lang' | 'book' | 'author'> & Place & { marks?: Mark[] };
 
 const INK = '#0f0a06';
 const LATIN = 'Georgia, "Times New Roman", "Liberation Serif", serif';
@@ -50,7 +54,7 @@ export interface Spread {
   lang: Passage['lang'];
   blocks: Block[];
   /** Running heads and page numbers. */
-  heads: { text: string; x: number; end: boolean; spaced: boolean }[];
+  heads: { text: string; x: number; end: boolean; spaced: boolean; size: number }[];
 }
 
 const fontOf = (l: Pick<Line, 'size' | 'face' | 'weight'>, italic = false) =>
@@ -58,8 +62,10 @@ const fontOf = (l: Pick<Line, 'size' | 'face' | 'weight'>, italic = false) =>
 
 interface Ink { face: string; size: number; step: number; colour?: string; under?: boolean; inset?: number; weight?: number }
 
-/** `scale` enlarges the type for screens on which the book looks small; `from`: the mark to begin with. */
-export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink = 0): Spread {
+const PALE = '#57482f';
+
+/** `scale` enlarges the type for screens on which the book looks small. */
+export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spread {
   const zh = p.lang === 'zh-CN';
   const at = (n: number) => Math.round(n * scale);
   const face = zh ? HAN : LATIN;
@@ -81,17 +87,22 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
     return spot;
   };
 
-  const centred = (text: string, size: number, height: number, tag: Block['tag'] = 'h2') => {
-    // Never leave a heading alone at the foot of a page.
-    if (y + height + body.step > FOOT) y = FOOT;
-    const look = { face, weight: zh ? 600 : 400, colour: INK };
-    let px = size;
-    const natural = measure(fontOf({ ...look, size: px }), text);
-    if (natural > WIDE) px = Math.floor((px * WIDE) / natural);
-    const width = measure(fontOf({ ...look, size: px }), text);
-    const spot = place(height);
-    if (!spot) return;
-    blocks.push({ tag, lines: [{ ...spot, ...look, size: px, gap: 0, runs: [{ text, x: LEFT[spot.page] + (WIDE - width) / 2, width }] }] });
+  /** `need`: what has to stand below a heading; it is never left alone at the foot of a page. */
+  const centred = (text: string, size: number, height: number, tag: Block['tag'] = 'h2', need = body.step, colour = INK) => {
+    if (y + height + need > FOOT) y = FOOT;
+    const look = { face, weight: zh && tag !== 'p' ? 600 : 400, colour };
+    const wide = (words: string, px: number) => measure(fontOf({ ...look, size: px }), words);
+    // The titles of old novels come in three parts: the first has a line of its own.
+    const [number, title] = /^(\S+)\u3000(.+)$/.exec(text)?.slice(1) ?? [];
+    const rows = title && wide(text, size) > WIDE ? [number, title] : [text];
+    const block: Block = { tag, lines: [] };
+    rows.forEach((row, i) => {
+      const most = rows.length > i + 1 ? size * 0.8 : size;
+      const px = Math.floor(Math.min(most, (most * WIDE) / wide(row, most)));
+      const spot = place(rows.length > i + 1 ? size * 1.5 : height);
+      if (spot) block.lines.push({ ...spot, ...look, size: px, gap: 0, runs: [{ text: row, x: LEFT[spot.page] + (WIDE - wide(row, px)) / 2, width: wide(row, px) }] });
+    });
+    if (block.lines.length) blocks.push(block);
   };
 
   /** One character per square; marks may hang in the margin, and two in a row share a square. */
@@ -130,7 +141,8 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
     return block;
   };
 
-  const latin = (text: string, indent: number, ink: Ink = body) => {
+  /** `verse`: a line of a poem, which is not spread out and hangs in if it has to go on below. */
+  const latin = (text: string, indent: number, ink: Ink = body, verse = false) => {
     const block: Block = { tag: 'p', lines: [] };
     const look = { size: ink.size, face: LATIN, weight: 400, colour: ink.colour ?? INK };
     let italic = false;
@@ -145,12 +157,12 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
     });
     const gap = measure(fontOf(look), ' ');
     for (let i = 0, first = true; i < words.length && !full; first = false) {
-      const start = first ? indent : 0;
+      const start = first ? indent : verse ? indent * 2 : 0;
       let x = start;
       let n = i;
       while (n < words.length && (n === i || x + words[n].width <= WIDE)) { x += words[n].width + gap; n++; }
       const row = words.slice(i, n);
-      const slack = n < words.length && row.length > 1 ? (WIDE - (x - gap)) / (row.length - 1) : 0;
+      const slack = !verse && n < words.length && row.length > 1 ? (WIDE - (x - gap)) / (row.length - 1) : 0;
       const spot = place(ink.step);
       if (!spot) break;
       const runs: Run[] = [];
@@ -169,6 +181,48 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
     return block;
   };
 
+  const versesOf = (line = '') => (line.startsWith('> ') ? line.slice(2).split('|') : null);
+  /** Verses in a column, in the middle of the page; every stanza of a poem in the same one. */
+  const stanza = (i: number) => {
+    const verses = versesOf(p.lines[i])!;
+    if (zh) {
+      let from = i;
+      let to = i;
+      while (versesOf(p.lines[from - 1])) from--;
+      while (versesOf(p.lines[to + 1])) to++;
+      const longest = Math.max(...p.lines.slice(from, to + 1).flatMap((l) => halves(versesOf(l)!)).map((v) => v.replace(/[，。？！；]$/, '').length));
+      const block: Block = { tag: 'p', lines: [] };
+      for (const v of halves(verses)) han(v, Math.max(0, Math.floor((Math.floor(WIDE / body.size) - longest) / 2)), body, block);
+    } else {
+      let italic = false;
+      for (const v of verses) {
+        const words: string = (italic ? '_' : '') + v;
+        italic = words.split('_').length % 2 === 0;
+        latin(italic ? `${words}_` : words, at(62), body, true);
+      }
+    }
+    y += at(24);
+  };
+  /** Where a couplet is wider than the page, each half has a line. */
+  const halves = (verses: string[]) =>
+    zh && verses.some((v) => v.length > WIDE / body.size + 1) ? verses.flatMap((v) => v.match(/[^，；]+[，；]?/g) ?? []) : verses;
+
+  /** Height of a poem from its title on; 0 if other text follows. */
+  const poem = (i: number) => {
+    let height = 0;
+    for (i++; i < p.lines.length && !p.lines[i].startsWith('#'); i++) {
+      if (p.lines[i].startsWith('@ ')) height += at(54);
+      else if (versesOf(p.lines[i])) height += halves(versesOf(p.lines[i])!).length * body.step + at(24);
+      else return 0;
+    }
+    return height;
+  };
+  /** Room below the title of a section, itself at `top`: a poem is not cut in two if it fits on the next page, unless much of this one would stay empty. */
+  const needs = (i: number, top: number) => {
+    const height = poem(i);
+    return top + at(62) + height > FOOT && height < FOOT - TOP && FOOT - top < (FOOT - TOP) * 0.45 ? FOOT : body.step * 2;
+  };
+
   const short = p.book.length > 24 ? p.book.split(/[：:（(]/)[0].slice(0, 24) : p.book;
   const empty = p.marks && !p.marks.length;
   if (empty) {
@@ -179,7 +233,7 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
     if (p.author) centred(p.author.slice(0, 40), at(28), at(60));
   } else if (p.marks) {
     let chapter = '';
-    for (const m of p.marks.slice(from)) {
+    for (const m of p.marks) {
       if (full) break;
       // Rather end the spread early than cut a highlight short.
       const rows = Math.ceil(m.text.length / ((isHan(m.text) ? 20 : 44) / scale)) + Math.ceil(m.note.length / (17 / scale));
@@ -188,7 +242,7 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
         chapter = m.chapter;
         if (y > TOP) y += 14;
         if (y + at(40) + body.step * 2 > FOOT) y = FOOT + 1;
-        han(chapter.length > 40 ? `${chapter.slice(0, 39)}…` : chapter, 0, { face, size: at(23), step: at(54), colour: '#57482f' }, { tag: 'h2', lines: [] });
+        han(chapter.length > 40 ? `${chapter.slice(0, 39)}…` : chapter, 0, { face, size: at(23), step: at(54), colour: PALE }, { tag: 'h2', lines: [] });
       }
       const ink = { ...body, step: at(52), under: true };
       if (m.text) {
@@ -202,33 +256,43 @@ export function compose(p: Passage, measure: Measure, scale = 1, from = 0, sink 
       y += 26;
     }
     // A handful of lines sits better a little way down the page.
-    if (!sink && !page && FOOT - y > 200) return compose(p, measure, scale, from, (FOOT - y) * 0.32);
+    if (!sink && !page && FOOT - y > 200) return compose(p, measure, scale, (FOOT - y) * 0.32);
   } else {
-    const start = scale > 1 ? (p.near ?? 0) : 0;
-    if (!p.midChapter && !start) {
-      y += 46;
-      centred(p.heading, at(zh ? 38 : 36), at(92), 'h1');
-    }
-    p.paragraphs.slice(start).forEach((text, i) => {
+    p.lines.forEach((line, i) => {
       if (full) return;
-      if (text === '\f') y = FOOT;
-      else if (text.startsWith('# ')) {
-        if (y > TOP) y += 14;
-        centred(text.slice(2), at(p.verse ? 38 : 31), p.verse ? at(84) : body.step + 6);
-      } else if (p.verse) {
-        const stanza: Block = { tag: 'p', lines: [] };
-        for (const verse of text.split('\n')) han(verse, scale > 1.2 ? 0 : 6, body, stanza);
-        y += 26;
-      } else if (zh) han(text, 2);
-      else latin(text, i === 0 ? 0 : at(38));
+      const [, mark, words] = /^(##?|@|>) (.*)$/.exec(line) ?? [];
+      const after = p.lines[i - 1]?.startsWith('#') || p.lines[i - 1]?.startsWith('@ ');
+      if (mark === '#') {
+        y += i ? (y > TOP ? at(34) : 0) : 46;
+        const height = at(i ? 76 : 92);
+        centred(words, at(i ? 34 : zh ? 38 : 36), height, 'h1', p.lines[i + 1]?.startsWith('## ') ? at(62) + needs(i + 1, y + height) : body.step * 2);
+      } else if (mark === '##') {
+        if (y > TOP && !after) y += at(14);
+        centred(words, at(zh ? 34 : 31), at(62), 'h2', needs(i, y));
+      } else if (mark === '@') centred(words, at(23), at(54), 'p', body.step, PALE);
+      else if (mark) {
+        if (y > TOP && !after && !p.lines[i - 1]?.startsWith('> ')) y += at(10);
+        stanza(i);
+      } else if (zh) han(line, i || !p.continued ? 2 : 0);
+      else latin(line, after || (!i && p.continued) ? 0 : at(38));
     });
   }
 
   const heads: Spread['heads'] = [];
-  const [a, b] = zh || p.marks ? [short, empty ? '' : p.heading] : [p.book.toUpperCase(), p.heading.toUpperCase()];
-  if (a) heads.push({ text: a, x: LEFT[0] + 70, end: false, spaced: true });
-  if (b) heads.push({ text: b, x: LEFT[1] + WIDE - 70, end: true, spaced: true });
-  if (p.page) heads.push({ text: String(p.page), x: LEFT[0], end: false, spaced: false }, { text: String(p.page + 1), x: LEFT[1] + WIDE, end: true, spaced: false });
+  const head = (text: string, x: number, end: boolean) => {
+    if (!zh && !p.marks) text = text.toUpperCase();
+    // The number of the chapter will do where there is no room for its title.
+    if (zh && text.length > 18) [text] = text.split('\u3000');
+    const base = zh ? 21 : 19;
+    const wide = () => measure(`${base}px ${zh ? HAN : LATIN}`, text) + text.length * (zh ? 4 : 3);
+    const most = WIDE - 150;
+    while (wide() > most / 0.72) text = text.replace(/[\s,;:—-]*[^\s—-]+…?$/, '…');
+    if (text) heads.push({ text, x, end, spaced: true, size: Math.min(base, (base * most) / wide()) });
+  };
+  head(short, LEFT[0] + 70, false);
+  if (!empty) head(p.chapter, LEFT[1] + WIDE - 70, true);
+  const size = zh ? 21 : 19;
+  if (p.page) heads.push({ text: String(p.page), x: LEFT[0], end: false, spaced: false, size }, { text: String(p.page + 1), x: LEFT[1] + WIDE, end: true, spaced: false, size });
   return { lang: p.lang, blocks, heads };
 }
 
@@ -282,10 +346,10 @@ export function draw(spread: Spread, sharp: number): HTMLCanvasElement {
   }
   const zh = spread.lang === 'zh-CN';
   g.fillStyle = '#4a3d2c';
-  g.font = zh ? `21px ${HAN}` : `19px ${LATIN}`;
   const spaced = g as CanvasRenderingContext2D & { letterSpacing?: string };
   for (const h of spread.heads) {
-    spaced.letterSpacing = h.spaced ? (zh ? '4px' : '3px') : '0px';
+    g.font = `${h.size}px ${zh ? HAN : LATIN}`;
+    spaced.letterSpacing = h.spaced ? `${(zh ? 4 : 3) * (h.size / (zh ? 21 : 19))}px` : '0px';
     g.textAlign = h.end ? 'right' : 'left';
     g.fillText(h.text, h.x, 74);
   }
@@ -361,13 +425,13 @@ export function flow(into: HTMLElement, p: Passage): void {
       if (m.note) { const note = make('p', m.note); note.className = 'hand'; parts.push(note); }
     }
   } else {
-    if (!p.midChapter) parts.push(make('h1', p.heading));
-    for (const text of p.paragraphs) {
-      if (text === '\f') continue;
-      if (text.startsWith('# ')) parts.push(make('h2', text.slice(2)));
+    for (const line of p.lines) {
+      const [, mark, words] = /^(##?|@|>) (.*)$/.exec(line) ?? [];
+      if (mark === '#') parts.push(make('h1', words));
+      else if (mark === '##') parts.push(make('h2', words));
       else {
-        const el = p.lang === 'en' ? withItalics(text) : make('p', text);
-        if (p.verse) el.className = 'verse';
+        const el = withItalics((words ?? line).replaceAll('|', '\n'));
+        if (mark) el.className = mark === '>' ? 'verse' : 'by';
         parts.push(el);
       }
     }

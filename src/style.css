@@ -282,4 +282,5 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 .flat .text p { text-indent: 1.4em; }
 .flat .text:lang(zh) p { text-indent: 2em; }
 .flat .text p.verse { margin-bottom: 1em; text-align: center; text-indent: 0; white-space: pre-line; }
+.flat .text p.by { margin: -0.8em 0 1.2em; text-align: center; text-indent: 0; }
 .flat .text p.hand { margin: 0.3em 0 1em 2em; color: #0f2f73; text-indent: 0; }
