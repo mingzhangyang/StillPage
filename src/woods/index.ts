@@ -1,0 +1,244 @@
+import * as THREE from 'three';
+import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
+import { pickable } from '../room/picks';
+import type { Kit, Place, Stage } from '../room/place';
+import { air, lit } from './air';
+import { cabin, CASE, CHIMNEY, FRAME, HOOK, PANES, toWorld } from './cabin';
+import { earth, survey } from './ground';
+import { CABIN, footing, fromCabin, openAt, toCabin, trees, young } from './land';
+import { life } from './life';
+import { picture } from './picture';
+import { pictures } from './pictures';
+import { V } from './shapes';
+import { dome } from './sky';
+import { mason, stones } from './stones';
+import { paths } from './stroll';
+import { CUP, FLAME, LANTERN, lantern, POT, table, TOP, vapour } from './table';
+import { woodwork } from './timber';
+import { forest } from './trees';
+import { verdure } from './verdure';
+import { water } from './water';
+
+/* A cabin in the woods: read at a table in front of it over a cup of tea, or get up and walk among the trees. */
+
+/** The book lies open on the table. */
+const rest = new THREE.Matrix4().makeTranslation(0, TOP, 0);
+const inwards = rest.clone().invert();
+/** Where to stand before the bookcase on the porch. */
+const BEFORE = new THREE.Vector2(...fromCabin(CASE.x - 0.12, CABIN.deep + CABIN.porch - 0.72));
+
+async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
+  const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const small = Math.min(screen.width, screen.height) < 500;
+  const base = import.meta.env.BASE_URL;
+  const loader = new THREE.TextureLoader().setPath(`${base}room/`);
+  const load = async (name: string, colour: boolean) => {
+    const t = await loader.loadAsync(`${name}.webp`);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = sharpest;
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const [pics, slab, slabNormal, slabRough] = await Promise.all([pictures(base, sharpest), load('desk', true), load('desk-normal', false), load('desk-rough', false)]);
+
+  renderer.shadowMap.autoUpdate = false;
+  const light = air(renderer), { now } = light;
+  const land = survey();
+  const masons = mason(light, pics);
+  const wood = woodwork(light, pics.planks, pics.streaks);
+  const crowns = forest(light, pics.growth, pics.bark, pics.barkRelief, [...trees, ...young]);
+  const plants = verdure(light, land, pics.growth, small ? 0.6 : 1);
+  const house = cabin(light, wood, masons);
+  house.group.add(new THREE.Mesh(house.flowers, plants.potted));
+  const laid = table(light, wood, pics, { slab, slabNormal, slabRough });
+  const hung = lantern(light);
+  hung.group.position.copy(toWorld(HOOK.x, HOOK.y - 0.03, HOOK.z));
+  const smoke = { value: 0.4 };
+  const stirring = life(light, land, pics.growth);
+
+  const world = new THREE.Scene();
+  world.add(
+    light.near, light.near.target, light.wide, light.wide.target,
+    earth(light, land, pics.ground, pics.groundRelief), crowns.group, plants.group, stones(light, pics, masons),
+    house.group, house.stonework, house.bridge, laid.group, hung.group, water(light, land), stirring.group,
+    vapour(light, toWorld(CHIMNEY.x, CHIMNEY.top + 0.02, CHIMNEY.z), 2.8, 5.5, smoke, 40), dome(now),
+  );
+
+  /* Books: on the table, and in the bookcase on the porch */
+  const stock = library(sharpest, small, [...books, notebook]);
+  const frame = new THREE.Group();
+  frame.matrixAutoUpdate = false;
+  frame.matrix.copy(rest);
+  world.add(frame);
+  const picks = pickable({
+    frame, camera, stock, leather: pics.leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
+    table: { at: new THREE.Matrix4(), piles: [[-0.545, 0.14], [0.545, 0.14], [0.27, -0.27]] },
+    lit: (m, also) => lit(now, m, (shader) => {
+      also?.(shader);
+      // On paper, the play of light and shade is only hinted at: the eye is to rest there.
+      shader.fragmentShader = shader.fragmentShader.replace('sunAt(vWorld, worldN) *', 'mix(0.42, sunAt(vWorld, worldN), smoothstep(0.5, 1.5, length(vWorld)) * 0.7 + 0.3) *');
+    }),
+  });
+  frame.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow) o.layers.enable(1); });
+
+  /** A place in the bookcase: how far along, and on which board, counted from below. */
+  const onBoard = (along: number, row: number) => new THREE.Matrix4().makeTranslation(CASE.x - CASE.wide / 2 + along, CABIN.floor + CASE.foot + row * CASE.row, CASE.z + CASE.deep / 2 - 0.045).premultiply(FRAME).premultiply(inwards);
+  const sizes = books.map((v, n) => sizeOf(n, v.lang));
+  const rows = [[], []] as number[][];
+  books.forEach((_, n) => rows[n < Math.ceil(books.length / 2) ? 0 : 1].push(n));
+  const places: THREE.Matrix4[] = [];
+  rows.forEach((row, r) => {
+    let along = r ? CASE.wide - row.reduce((sum, n) => sum + sizes[n].x + 0.0015, 0.02) : 0.02;
+    for (const n of row) { places[n] = onBoard(along + sizes[n].x / 2, CASE.rows - 1 - r); along += sizes[n].x + 0.0015; }
+  });
+  books.forEach((volume, n) => picks.add(volume, places[n], sizes[n]));
+
+  /* Light */
+  const see = picture(renderer, light, world, camera);
+  let hour = 12, lamp = 0, clock = 40 + Math.random() * 500, lampNow = 1;
+  const flames = () => {
+    const { lamps } = light.hour;
+    const { lampAt, lampLight } = now;
+    const gleam = (n: number, at: THREE.Vector3, soft: number, strength: number, warmth = 0.22) => {
+      lampAt.value[n].set(at.x, at.y, at.z, soft);
+      lampLight.value[n].set(1, 0.36 + warmth, warmth).multiplyScalar(strength);
+    };
+    const flicker = (n: number) => 1 + 0.045 * Math.sin(clock * 9.1 + n * 4) * Math.sin(clock * 3.7 + n) + 0.03 * Math.sin(clock * 17.3 + n * 2);
+    // It lights the page from a little higher up than it stands.
+    gleam(0, V(FLAME.x, FLAME.y + 0.14, FLAME.z), 0.03, 0.2 * lampNow * flicker(0));
+    gleam(1, toWorld(HOOK.x, HOOK.y + 0.06, HOOK.z), 0.05, 0.3 * lamps * flicker(1));
+    PANES.slice(0, 2).forEach(({ hole }, i) => gleam(2 + i, toWorld(hole.x, hole.y + 0.4, CABIN.deep + 0.55), 0.4, 0.13 * lamps, 0.18));
+  };
+
+  /* The eye gets used to what it looks at: the page by the lantern, or the woods. */
+  let used = 1, close = 1, over = true;
+  const page = () => {
+    const { sun, sky, exposure } = light.hour;
+    const up = now.sunWay.value.y, open = openAt(0, 0);
+    const day = 0.55 * sun[1] * up * 0.42 + sky[1] * (0.12 + 0.88 * open);
+    const to = V(FLAME.x, FLAME.y + 0.14 - TOP, FLAME.z), d2 = to.lengthSq();
+    const glow = (now.lampLight.value[0].y * 1.4 * to.y) / Math.sqrt(d2) / (d2 + 0.03);
+    return THREE.MathUtils.clamp(0.68 / (day + glow) / exposure, 0.55, 5);
+  };
+  /** Under the roof of the porch by day it takes in more light. */
+  const shaded = () => {
+    const [x, z] = toCabin(camera.position.x, camera.position.z);
+    const under = (1 - THREE.MathUtils.smoothstep(Math.abs(x), CABIN.wide - 0.2, CABIN.wide + 0.9)) * (1 - THREE.MathUtils.smoothstep(z, CABIN.deep + CABIN.porch - 0.7, CABIN.deep + CABIN.porch + 0.9));
+    return 1 + 0.75 * under * (1 - light.hour.lamps);
+  };
+  let anew = true;
+  const ahead = V(0, 0, -1);
+
+  return {
+    scene: see.scene, picks, solid: [
+      // The front wall of the cabin, for those who look at the bookcase from behind.
+      ...Array.from({ length: 17 }, (_, i) => { const p = toWorld(-3.2 + i * 0.4, 1.6, CABIN.deep); return new THREE.Box3(V(p.x - 0.12, 0, p.z - 0.12), V(p.x + 0.12, 3.4, p.z + 0.12)); }),
+    ],
+    order: (k) => k.index,
+    setLight(to, on) {
+      if (to !== hour || anew) {
+        light.set(to);
+        anew = true;
+        const { lamps } = light.hour;
+        house.burn(lamps);
+        hung.burn(lamps);
+        smoke.value = 0.34 + 0.2 * lamps;
+      }
+      hour = to;
+      lamp = on;
+      lampNow = lamp;
+      laid.burn(lamp);
+      flames();
+    },
+    prepare() {
+      crowns.portraits(renderer);
+      renderer.setRenderTarget(see.main);
+      const woods = renderer.compileAsync(world, camera);
+      renderer.setRenderTarget(null);
+      return woods;
+    },
+    before(bent) {
+      over = bent;
+      camera.getWorldDirection(ahead);
+      ahead.y = 0;
+      ahead.normalize();
+      crowns.arrange(camera, small ? 0.6 : 1);
+      plants.arrange(camera);
+      const moved = light.follow(camera.position, ahead);
+      if (anew || moved) crowns.shade(light.near, 15);
+      if (renderer.shadowMap.needsUpdate) light.near.shadow.needsUpdate = true;
+      if (light.near.shadow.needsUpdate || light.wide.shadow.needsUpdate) renderer.shadowMap.needsUpdate = true;
+      anew = false;
+      const night = THREE.MathUtils.smoothstep(light.hour.lamps, 0.75, 1) * THREE.MathUtils.smoothstep(light.hour.exposure, 1.3, 2.6);
+      stirring.at(night, renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      see.take(light.hour.exposure * 1.55 * used, close);
+    },
+    shelve(mine, noted) {
+      picks.forget(books.length);
+      const spines = stock.mine(mine), thick = sizesOf(mine);
+      let along = 0.02, row = CASE.rows - 3;
+      mine.forEach((volume, i) => {
+        if (along + thick[i].x > CASE.wide - 0.02) { along = 0.02; row--; }
+        picks.add(volume, onBoard(along + thick[i].x / 2, Math.max(0, row)), thick[i], spines[i]);
+        along += thick[i].x + 0.0012;
+      });
+      if (noted) picks.add(notebook, onBoard(CASE.wide - 0.05, CASE.rows - 1), notebookSize());
+    },
+    useful: () => ({
+      lamp: { at: new THREE.Matrix4().makeTranslation(LANTERN), reach: [new THREE.Box3(V(-0.065, 0, -0.065), V(0.065, 0.33, 0.065))] },
+      cup: { at: new THREE.Matrix4().makeTranslation(CUP), reach: [new THREE.Box3(V(-0.058, 0, -0.058), V(0.058, 0.065, 0.058))], use: () => laid.sip() },
+      pot: { at: new THREE.Matrix4().makeTranslation(POT), reach: [new THREE.Box3(V(-0.09, 0, -0.08), V(0.09, 0.115, 0.08))], use: () => laid.pour() },
+    }),
+    /** Where the glance meets the ground, or the floor of the porch; or some way off if it goes up among the trees. */
+    spotAt(ray) {
+      const p = V(0, 0, 0);
+      for (let far = 0.4; far < 34; far += 0.08) {
+        ray.at(far, p);
+        const [x, z] = toCabin(p.x, p.z);
+        if (Math.abs(x - CASE.x) < CASE.wide / 2 && Math.abs(z - CASE.z) < CASE.deep / 2 && p.y < 2.4 && p.y > CABIN.floor) return BEFORE.clone();
+        if (p.y < footing(p.x, p.z) || (Math.abs(x) < CABIN.wide && Math.abs(z) < CABIN.deep && p.y < 3)) break;
+      }
+      return new THREE.Vector2(p.x, p.z);
+    },
+    atSeat(ray) {
+      const at = ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -TOP), V(0, 0, 0));
+      return !!at && Math.abs(at.x) < 0.95 && at.z > -0.62 && at.z < 1.3;
+    },
+    standFor(k, neck) {
+      const at = k.home.p.clone().applyMatrix4(rest);
+      const [x, z] = toCabin(neck.x, neck.z);
+      if (Math.hypot(at.x - neck.x, at.z - neck.z) < 1.5 && z > CABIN.deep + 0.6 && Math.abs(x) < CABIN.wide) return null;
+      const [bx] = toCabin(at.x, at.z);
+      return new THREE.Vector2(...fromCabin(THREE.MathUtils.clamp(bx, CASE.x - 0.4, CASE.x + 0.3), CABIN.deep + CABIN.porch - 0.74));
+    },
+    live(dt) {
+      const still = calm();
+      if (!still) {
+        clock += dt;
+        now.clock.value = clock;
+        flames();
+      }
+      laid.live(dt, camera, still);
+      const k = still || !dt ? 1 : 1 - Math.exp(-dt * 3.2), want = over ? page() : shaded();
+      const settled = Math.abs(want - used) < 0.003 && Math.abs(+over - close) < 0.003;
+      used += (want - used) * k;
+      close += (+over - close) * (k < 1 ? 1 - Math.exp(-dt * 10) : 1);
+      return !still || !settled;
+    },
+  };
+}
+
+export const place: Place = {
+  id: 'woods',
+  rest,
+  grounds: paths,
+  far: 400,
+  tone: THREE.NoToneMapping,
+  words: {
+    back: '回到桌边', up: '抬头看林子', down: '低头看书',
+    around: '点一下茶杯喝口茶 · 点击林间小路走过去', keyed: '按 T 喝口茶 · 按 Tab 选一本书 · 用 WASD 在林中走走',
+    bring: '带回桌边读', away: '放回书架', near: '在桌上',
+    full: (title) => `桌上放不下了，${title}已放回门廊的书架`,
+  },
+  build,
+};

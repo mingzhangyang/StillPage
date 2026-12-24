@@ -21,7 +21,7 @@ function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
 
 /* ---------- Which book, and where it lies open ---------- */
 
-/** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore` or `?s=hall` says where. */
+/** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore`, `?s=woods` or `?s=hall` says where. */
 const asked = new URLSearchParams(location.search);
 /** Excerpts had addresses before the library had whole books. */
 const FORMER: Record<string, string> = { 'xue-er': 'lun-yu', 'wei-zheng': 'lun-yu' };
@@ -140,7 +140,7 @@ async function letter(): Promise<Letter | null> {
   return null;
 }
 
-/* ---------- The library and the beach ---------- */
+/* ---------- The library, the beach and the woods ---------- */
 
 copyWhole(text);
 
@@ -202,8 +202,10 @@ const host: Host = {
   },
 };
 
-const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore') };
-const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['hall', '回图书馆'] };
+const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore'), woods: () => import('./woods') };
+/** From one place to the next, and round again. */
+const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['woods', '去林中小屋'], woods: ['hall', '回图书馆'] };
+const LAMP: Record<Where, string> = { hall: '台灯', shore: '提灯', woods: '马灯' };
 let room: Room;
 
 /** Show the plain page: without WebGL, or if the room fails to load, it is still there to read. */
@@ -234,7 +236,7 @@ async function enter(where: Where): Promise<void> {
   }
 }
 
-/** Get up from the desk and go to the sea, or the other way round, with the book open at the same page. */
+/** Get up from the desk and go to the sea, or into the woods, with the book open at the same page. */
 async function goElsewhere(): Promise<void> {
   if (!room.free) return;
   document.body.classList.add('leaving');
@@ -292,7 +294,7 @@ whenVisible()
       const key = e.key.toLowerCase();
       if (key === 'l') {
         touched.lamp();
-        room.say(`${ambience.place === 'hall' ? '台灯' : '提灯'}已${ambience.lamp ? '开' : '关'}`, 1800);
+        room.say(`${LAMP[ambience.place]}已${ambience.lamp ? '开' : '关'}`, 1800);
       } else if (key === 'm') {
         ambience.play(!ambience.on);
         void sound();

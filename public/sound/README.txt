@@ -1,5 +1,6 @@
-The sounds of the library and the beach. All of them are made from recordings that their
-authors gave to the public domain (CC0 1.0), by scripts/sound.py and scripts/shore/sound.py.
+The sounds of the library, the beach and the woods. They are made from recordings that their
+authors gave to the public domain (CC0 1.0), or without any, by scripts/sound.py,
+scripts/shore/sound.py and scripts/woods/sound.py.
 Found at https://opengameart.org:
 
 rain.mp3      "Rain (loopable)" by Ylmir, no. 3               /content/rain-loopable
@@ -15,6 +16,14 @@ breeze.mp3    "Mild Wind Background Noise" by Bashar3A        /content/mild-wind
 crickets.mp3  "Crickets Ambient Noise - loopable"
               by Wolfgang_                                    /content/crickets-ambient-noise-loopable
 sea.mp3       made without a recording
+
+brook.mp3     "Park Ambiences" by Thimras, the river        /content/park-ambiences
+              with gurgling made without a recording
+birds.mp3     "Ambient Bird Sounds" by isaiah658            /content/ambient-bird-sounds
+              "Bird chirping sounds" by syncopika           /content/bird-chirping-sounds
+              and an owl made without a recording
+leaves.mp3    made without a recording
+tea.mp3       made without a recording
 
 Changed: cut, faded into loops, equalised, levelled, and compressed. The wash that follows
 each wave up the sand is added, and the voices of the gulls are given an echo.

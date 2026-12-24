@@ -3,9 +3,9 @@
 > A little world between pages.  
 > 书页之间，自有一方天地。
 
-StillPage is a quiet place to land: you are sitting at a library desk with a book in front of you, open at any one of its pages. Look down to read it, or get up, walk between the bookcases and bring another one back. Or go to the beach: the same book leans before you on a lounger under a parasol, with the sea beyond the top of the page. Books you have read in WeRead can stand there too, and your highlights and thoughts lie on the desk in a notebook. It is not an e-reader. There is no page turning and no progress tracking.
+StillPage is a quiet place to land: you are sitting at a library desk with a book in front of you, open at any one of its pages. Look down to read it, or get up, walk between the bookcases and bring another one back. Or go to the beach: the same book leans before you on a lounger under a parasol, with the sea beyond the top of the page. Or to a cabin in the woods: read at a table in front of it over a cup of tea, and get up for a walk among the trees. Books you have read in WeRead can stand there too, and your highlights and thoughts lie on the desk in a notebook. It is not an e-reader. There is no page turning and no progress tracking.
 
-StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本随手翻开的书；也可以起身走进书架之间，取一本带回桌上。或者去海边：同一本书斜靠在沙滩椅上，头上是遮阳伞，书页上沿之外就是海。你在微信读书里读过的书也能放上书架，划线和想法抄在桌上的一本笔记本里。它不是阅读器，不翻页，也不记录进度。
+StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本随手翻开的书；也可以起身走进书架之间，取一本带回桌上。或者去海边：同一本书斜靠在沙滩椅上，头上是遮阳伞，书页上沿之外就是海。或者去林中小屋：坐在屋前的木桌边喝茶看书，起身就能走进林子。你在微信读书里读过的书也能放上书架，划线和想法抄在桌上的一本笔记本里。它不是阅读器，不翻页，也不记录进度。
 
 ## Run / 运行
 
@@ -39,8 +39,8 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 | M | Sound on or off / 开关声音 |
 | Esc | Put the book back, return to the desk, bend over the book / 放回手里的书、回到书桌、低头看书 |
 | Drag across the text with a mouse / 用鼠标划过正文 | Select it / 选中文字 |
-| “去海边” and “回图书馆”, with your head up / 抬头后点“去海边”“回图书馆” | Change places; the book stays open at the same page / 换个地方，书还翻在同一页 |
-
+| “去海边”, “去林中小屋” and “回图书馆”, with your head up / 抬头后点“去海边”“去林中小屋”“回图书馆” | Change places; the book stays open at the same page / 换个地方，书还翻在同一页 |
+| In the woods: click the cup, or T; click the pot / 在林中：点茶杯或按 T；点茶壶 | Drink some tea; pour some more / 喝口茶；续茶 |
 
 A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight.
 
@@ -56,17 +56,27 @@ Somewhere on the wet sand lies a bottle with a message, a few lines from a book 
 
 湿沙上某处有一只漂流瓶，里面是某本书里的几句话。选“回去接着读”，那本书就在沙滩椅上翻开到那一页；放回海里，过一会儿海浪会再送来一只。
 
-`?s=shore` opens the beach and `?s=hall` the library; otherwise it is the place you were in last. / 用 `?s=shore` 直接打开海边，`?s=hall` 打开图书馆；不指定时回到上次所在的地方。
+## The woods / 林中小屋
+
+You sit at an oak table in a clearing, a log cabin across from you with smoke above its chimney, a pot of tea and a lantern beside the book. Raise your head and look about; click the cup to drink from it, and the pot to fill it again. Click the path, or anything beyond, to get up and walk there: over the bridge, along the brook to its little falls, back across the stepping stones, or on to the glade where the moss-grown log lies. The other books stand in the bookcase on the porch; the ones you have opened lie on the table.
+
+Early in the morning mist lies between the trunks and the sun comes through it; in the evening the windows light up, and at night there are the moon, the lantern, and fireflies.
+
+你坐在林间空地的一张橡木桌前，对面是一座原木小屋，烟囱上飘着烟，书旁放着一壶茶和一盏马灯。抬头环顾四周；点茶杯喝一口，点茶壶续上。点小路或更远的地方就起身走过去：过木桥，沿溪走到小瀑布，踩着石头回来，或者一直走到那片林间草地，那里横着一根长满青苔的倒木。其他书在门廊的书架上，翻开过的放在桌上。
+
+清晨树干之间有薄雾，阳光从中穿过；傍晚小屋的窗子亮起来，夜里有月光、马灯和萤火虫。
+
+`?s=shore` opens the beach, `?s=woods` the woods and `?s=hall` the library; otherwise it is the place you were in last. / 用 `?s=shore` 直接打开海边，`?s=woods` 打开林中小屋，`?s=hall` 打开图书馆；不指定时回到上次所在的地方。
 
 ## Light and sound / 光线与声音
 
-Raise your head and choose “光线与声音”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. No location is asked for.
+Raise your head and choose “光线与声音”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. In the woods it rises beyond the brook and sets behind the cabin. No location is asked for.
 
-抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。在海边，太阳从海面左侧升起、右侧落下，之后是余晖、月亮和水上的月光、星星与灯塔的光。不请求定位。
+抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。在海边，太阳从海面左侧升起、右侧落下，之后是余晖、月亮和水上的月光、星星与灯塔的光。在林中，太阳从溪流那边升起，落到小屋后面。不请求定位。
 
-Rain, a fire, a clock and the sound of the books can be heard, each on its own or together; at the beach waves, wind, and gulls, or crickets at night. Each wave is heard when it breaks. Every visit begins in silence: nothing is loaded or played until you switch sound on, and a tab out of sight is silent. Your choices are kept in this browser.
+Rain, a fire, a clock and the sound of the books can be heard, each on its own or together; at the beach waves, wind, and gulls, or crickets at night. Each wave is heard when it breaks. In the woods there are the brook, birds, or crickets and an owl at night, and wind in the crowns; with the sound of the books on, the tea is heard as well. Every visit begins in silence: nothing is loaded or played until you switch sound on, and a tab out of sight is silent. Your choices are kept in this browser.
 
-可以听细雨、炉火、钟摆和翻书声，单独或一起；海边是海浪、海风、海鸥，夜里换成虫鸣，每一声浪都和眼前破碎的那道浪同步。每次打开都从安静开始：开启之前不加载也不播放，页面不在眼前时自动停止。选择保存在当前浏览器。
+可以听细雨、炉火、钟摆和翻书声，单独或一起；海边是海浪、海风、海鸥，夜里换成虫鸣，每一声浪都和眼前破碎的那道浪同步；林中是溪流、鸟鸣（夜里换成虫鸣和猫头鹰）和树梢的风，开着翻书声时也能听到喝茶、倒茶。每次打开都从安静开始：开启之前不加载也不播放，页面不在眼前时自动停止。选择保存在当前浏览器。
 
 ## A certain page / 指定一页
 
@@ -110,9 +120,11 @@ The armchairs, clock, vase, wood, floor, leather and window view in `public/room
 
 The beach is built in code under `src/shore/`: the bay and its dunes, the sea with its breakers, surf and foam, the sky with its scattered light, sun, moon and stars, the lounger, parasol, table and hat, the palms and grass, the boat, the headlands, lighthouse and sails, the shells, birds and the bottle. The basket, lantern, tree trunk, rocks and large shell in `public/shore/objects.glb`, and the photographs the sand, wood and bark are made from, are from [Poly Haven](https://polyhaven.com) (CC0); `scripts/shore/` reduces them and makes the clouds and the foam.
 
+The woods are built in code under `src/woods/`: every spruce, pine and birch with its boughs, the cabin log by log, bridge, brook, rocks, ferns, the table, chair, lantern and tea things. Needles, leaves, plants, ground, bark and stone in `public/woods/` are cut from photographs of [Poly Haven](https://polyhaven.com) (CC0); [`scripts/woods`](scripts/woods/README.md) says from which, and makes them.
+
 `public/room/light*` holds the light of the hall, traced ahead of time, that of the lamps apart from that of the sky; `src/room/sky.ts` has the colours of each hour. After changing the hall or its lamps, make the same change in `scripts/light/bake.cpp` and run `sh scripts/light/bake.sh`; it needs g++ and Python with numpy and Pillow, and takes a few minutes.
 
-The sounds in `public/sound/` are made from CC0 recordings on [OpenGameArt](https://opengameart.org) by Ylmir, PagDev, AntumDelug, bart, StarNinjas, Kenney, jasinski, Rango Mango, Bashar3A and Wolfgang_; [`public/sound/README.txt`](public/sound/README.txt) names each, and `scripts/sound.py` and `scripts/shore/sound.py` make them.
+The sounds in `public/sound/` are made from CC0 recordings on [OpenGameArt](https://opengameart.org) by Ylmir, PagDev, AntumDelug, bart, StarNinjas, Kenney, jasinski, Rango Mango, Bashar3A, Wolfgang_, Thimras, isaiah658 and syncopika, some with sounds made without a recording; [`public/sound/README.txt`](public/sound/README.txt) names each, and `scripts/sound.py`, `scripts/shore/sound.py` and `scripts/woods/sound.py` make them.
 
 ## Design atelier / 设计实验台
 
@@ -132,5 +144,6 @@ An internal specimen of palettes, type and the brand mark, separate from the pro
 | 3 | Books and highlights of your own, from WeRead | Done |
 | 4 | Time of day, desk lamp, sounds | Done |
 | 5 | Beach: read on a lounger, walk along the bay | Done |
+| 6 | Cabin in the woods: tea and a book at the table, walk among the trees | Done |
 
 Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).
