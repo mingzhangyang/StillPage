@@ -79,15 +79,15 @@ export function setUpPanel(panel: HTMLDialogElement, button: HTMLButtonElement, 
 
   shelve.addEventListener('click', async () => {
     if (!ready.length || !room.free) return;
-    // The one marked most opens at once; the rest wait on the shelf.
+    // The notebook opens at the one marked most; all of them wait on the shelf.
     const best = ready.reduce((a, b) => (b.marks.length > a.marks.length ? b : a));
     const n = ready.length;
     const { left, saved } = desk.shelve(ready, ownId(best));
     panel.close();
-    await room.restock(true);
+    await room.restock(best.marks.length > 0);
     if (left) room.say(`书格最多放 ${SHELF} 本，有 ${left} 本没有放下`, 7000);
     else if (desk.lasting && !saved) room.say('书已放好，但内容太多，浏览器没能保存，刷新后需要重新放入', 7000);
-    else room.say(`${n} 本书已放到右手边第一排书架的“我的书”`, 7000);
+    else room.say(best.marks.length ? `${n} 本书已放到右手边第一排书架，划线和想法抄在这本笔记本里` : `${n} 本书已放到右手边第一排书架的“我的书”`, 8000);
   });
   clear.addEventListener('click', async () => {
     if (!clear.dataset.sure) {

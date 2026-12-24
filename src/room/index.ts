@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sizeOf, sizesOf, type Volume } from './books';
+import { notebookSize, sizeOf, type Volume } from './books';
 import { buildHall, solid } from './hall';
 import { HALL } from './light';
 import { type Pick, sheetOf } from './picks';
@@ -29,6 +29,10 @@ export interface Host {
   /** The reader's own books, and how many there can be. */
   own: () => Volume[];
   ownRoom: number;
+  /** What the reader marked in their own books, of which there is no text. */
+  notebook: Volume;
+  /** Have the notebook opened at one of these books; false if it is not one of them. */
+  turnTo: (id: string) => boolean;
   /** What lies on the desk, the open book first. */
   desk: () => string[];
   /** A book was laid open on the desk: remember it, and answer with those that have to make room. */
@@ -41,8 +45,8 @@ export interface Host {
   reset: (unit: number) => boolean;
   /** The text as a picture, `sharp` pixels to a pixel of `spread`. */
   draw: (sharp: number) => HTMLCanvasElement;
-  /** Title and a line about a book. */
-  about: (id: string) => { title: string; line: string };
+  /** Title and a line about a book, and what can be done with it at the desk, if anything. */
+  about: (id: string) => { title: string; line: string; bring: string };
 }
 
 export interface Room {
@@ -93,7 +97,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   const first = host.desk()[0];
   const size = (() => {
     const n = host.books.findIndex((v) => v.id === first);
-    return n >= 0 ? sizeOf(n, host.books[n].lang) : sizesOf(host.own())[host.own().findIndex((v) => v.id === first)];
+    return n >= 0 ? sizeOf(n, host.books[n].lang) : notebookSize();
   })();
   const sheet = () => sheetOf(hall?.picks.opened?.size ?? size);
   const unit = () => (innerHeight / walker.readingHeight) * (sheet().width / host.spread.width);
@@ -201,7 +205,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   /* ---------- Building the room ---------- */
 
   let fresh = true; // the text on the page is not on paper yet
-  const built = await buildHall(renderer, camera, host.books, host.ownRoom, (volume) => {
+  const built = await buildHall(renderer, camera, host.books, host.ownRoom, host.notebook, (volume) => {
     if (!fresh) host.open(volume.id, unit());
     fresh = false;
     return host.draw(sharpness());
@@ -209,7 +213,7 @@ export async function enterRoom(host: Host): Promise<Room> {
   const { scene, picks } = built;
   const byId = (id: string) => picks.list.find((k) => k.volume.id === id)!;
   const setOut = () => {
-    built.shelve(host.own());
+    built.shelve(host.own(), host.desk().includes(host.notebook.id));
     picks.lay(host.desk().map(byId));
   };
   picks.quick = calm.matches;
@@ -386,6 +390,13 @@ export async function enterRoom(host: Host): Promise<Room> {
     wake();
   };
 
+  /** Open a closed book on the desk. Nothing may have moved while its text was on the way. */
+  const swap = (k: Pick) => {
+    const done = picks.swap(k);
+    wake();
+    return done;
+  };
+
   /** Walk over there, or simply be there where motion is unwelcome. */
   const go = async (x: number, z: number) => {
     walker.walkTo(x, z);
@@ -416,7 +427,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       wake();
       await host.ready(k.volume.id);
       host.place(k.volume.id);
-      await picks.swap(k);
+      await swap(k);
       walker.lookAt(0, READING);
       busy = false;
       wake();
@@ -432,7 +443,8 @@ export async function enterRoom(host: Host): Promise<Room> {
 
   const reach = async (k: Pick) => {
     busy = true;
-    void host.ready(k.volume.id);
+    const { title, line, bring: verb } = host.about(k.volume.id);
+    if (verb) void host.ready(k.volume.id);
     hint.classList.remove('on');
     walker.halt();
     walker.face(k.home.p.clone().add(new THREE.Vector3(0, k.size.y / 2, 0)));
@@ -440,12 +452,14 @@ export async function enterRoom(host: Host): Promise<Room> {
     await picks.take(k);
     holding = k;
     busy = false;
-    const { title, line } = host.about(k.volume.id);
     card.querySelector('b')!.textContent = title;
     card.querySelector('span')!.textContent = line;
     card.lang = k.volume.lang;
     card.hidden = false;
-    card.querySelector<HTMLButtonElement>('.bring')!.focus({ preventScroll: true });
+    const button = card.querySelector<HTMLButtonElement>('.bring')!;
+    button.textContent = verb;
+    button.hidden = !verb;
+    (verb ? button : card.querySelector<HTMLButtonElement>('.back')!).focus({ preventScroll: true });
     wake();
   };
 
@@ -458,11 +472,30 @@ export async function enterRoom(host: Host): Promise<Room> {
     await picks.giveBack(k);
   };
 
+  /** A book of the reader's own stays on its shelf; the notebook tells what they marked in it. */
+  const consult = async (k: Pick) => {
+    await cover(true);
+    holding = null;
+    picks.putAway(k);
+    const notes = byId(host.notebook.id);
+    const there = notes.where === 'open';
+    host.place(notes.volume.id);
+    if (there) picks.reprint();
+    walker.sitDown(DESK_VIEW);
+    picks.tick(0);
+    wake();
+    await cover(false);
+    if (!there) await swap(notes);
+    walker.lookAt(0, READING);
+    busy = false;
+    wake();
+  };
   const bring = async () => {
     const k = holding;
     if (!k || busy) return;
     busy = true;
     card.hidden = true;
+    if (host.turnTo(k.volume.id)) { await consult(k); return; }
     await Promise.all([cover(true), host.ready(k.volume.id)]);
     holding = null;
     const gone = host.place(k.volume.id).map(byId);

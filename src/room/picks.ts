@@ -42,13 +42,27 @@ const span = (t: number, a: number, b: number) => ease(THREE.MathUtils.clamp((t 
 
 const COVER = { w: 448, h: 640, cols: 4, rows: 2 };
 
-function drawCover(c: CanvasRenderingContext2D, p: Volume): void {
+function drawCover(c: CanvasRenderingContext2D, p: Volume, isNotebook: boolean): void {
   const { w, h } = COVER;
   // Red is ink or gold, green is paper.
   c.fillStyle = '#000';
   c.fillRect(0, 0, w, h);
   c.textAlign = 'center';
   c.textBaseline = 'middle';
+  if (isNotebook) {
+    // A paper label to write on, and a band that keeps it shut.
+    c.fillStyle = '#0f0';
+    c.fillRect(104, 118, 240, 150);
+    c.strokeStyle = c.fillStyle = '#ff0';
+    c.lineWidth = 3;
+    c.strokeRect(112, 126, 224, 134);
+    c.font = `700 40px ${HAN}`;
+    c.fillText(p.book, w / 2, 178);
+    c.fillRect(144, 218, 160, 2);
+    c.fillStyle = '#500';
+    c.fillRect(392, 0, 14, h);
+    return;
+  }
   if (/[一-鿿]/.test(p.book)) {
     const chars = [...p.book.replace(/[·：:（(].*$/, '')].slice(0, 12);
     const step = Math.min(58, 330 / chars.length);
@@ -114,11 +128,13 @@ interface Tools {
   anisotropy: number;
   /** Most books there can ever be. */
   room: number;
+  /** Has a place of its own on the desk, on none of the piles. */
+  notebook: Volume;
   /** What a book shows when it is opened. */
   print: (volume: Volume) => HTMLCanvasElement;
 }
 
-export function pickable({ scene, camera, stock, leather, lit, anisotropy, room, print }: Tools) {
+export function pickable({ scene, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
   const list: Pick[] = [];
   const canvas = document.createElement('canvas');
   canvas.width = COVER.w * COVER.cols;
@@ -253,15 +269,22 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
 
   /* ---------- Where things go ---------- */
 
-  const piles: Pick[][] = [[], []];
+  const piles: Pick[][] = [[], [], []]; // left, right, and the notebook by itself
+  const shorter = () => (piles[1].length <= piles[0].length ? piles[1] : piles[0]);
+  const pileFor = (k: Pick, else_: Pick[] = shorter()) => (k.volume.id === notebook.id ? piles[2] : else_);
   let narrow = false;
   const pilePose = (k: Pick): Pose => {
-    const n = piles[0].includes(k) ? 0 : 1;
+    const n = piles.findIndex((pile) => pile.includes(k));
     const pile = piles[n];
     let y = DESK_Y - 0.003;
     for (const below of pile) { if (below === k) break; y += below.size.x + 0.0005; }
     // Beside the open book, or behind it where the view is narrow.
-    const [x, z] = narrow ? [n ? 0.17 : -0.17, -0.2] : [n ? 0.545 : -0.545, 0.1];
+    if (n === 2 && !narrow) {
+      // The notebook lies behind the open book, its label the right way up for the reader.
+      const turn = new THREE.Quaternion().setFromAxisAngle(UP, -0.09);
+      return { p: V(-k.size.z / 2, y + k.size.x / 2, k.size.y / 2).applyQuaternion(turn).add(V(0.33, 0, -0.375)), q: turn.multiply(CLOSED) };
+    }
+    const [x, z] = (narrow ? [[-0.17, -0.2], [0.17, -0.2], [0.02, -0.41]] : [[-0.545, 0.1], [0.545, 0.1]])[n];
     const turn = (((k.index * 37) % 7) - 3) * 0.022;
     const q = new THREE.Quaternion().setFromAxisAngle(UP, turn).multiply(PILED);
     return { p: V(x, y + k.size.x / 2, z).add(V(k.size.y / 2, 0, 0).applyAxisAngle(UP, turn)), q };
@@ -298,7 +321,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
     ink.beginPath();
     ink.rect(0, 0, COVER.w, COVER.h);
     ink.clip();
-    drawCover(ink, k.volume);
+    drawCover(ink, k.volume, k.volume.id === notebook.id);
     ink.restore();
     sheet.needsUpdate = true;
     dress(books, k.index, k);
@@ -406,16 +429,16 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   /** Set the desk at once: the first book open, the others closed beside it. */
   const lay = (desk: Pick[]) => {
     for (const k of list) if (k.where === 'desk' || k.where === 'open') rest(k, 'shelf');
-    piles[0].length = piles[1].length = 0;
+    for (const pile of piles) pile.length = 0;
     [...desk.slice(1)].reverse().forEach((k) => {
-      (piles[1].length <= piles[0].length ? piles[1] : piles[0]).push(k);
+      pileFor(k).push(k);
       giveCover(k);
       rest(k, 'desk');
     });
     const [k] = desk;
     giveCover(k);
-    setType(print(k.volume));
     show(k);
+    setType(print(k.volume));
     k.where = 'open';
     fold = 0;
     bend();
@@ -431,8 +454,8 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   const giveBack = (k: Pick) => move(k, () => k.home, 1000, 0, outward(k), true).then(() => rest(k, 'shelf'));
   const settle = async (k: Pick) => {
     // Swap the closed book for the one that opens, on the very same spot.
-    setType(print(k.volume));
     show(k);
+    setType(print(k.volume));
     fold = 1;
     bend();
     k.where = 'open';
@@ -452,7 +475,6 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
     write(k);
     return k;
   };
-  const shorter = () => (piles[0].length < piles[1].length ? piles[0] : piles[1]);
   /** Take away every book from number `from` on, wherever it is. */
   const forget = (from: number) => {
     for (const k of list.slice(from)) {
@@ -475,6 +497,10 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
       await move(k, () => readingPose(k), 1000, 0.03);
       await settle(k);
     },
+    /** While the lights are down: put the book in the hand back on its shelf. */
+    putAway: (k: Pick) => rest(k, 'shelf'),
+    /** Turn to another page of the open book. */
+    reprint: () => { if (opened) setType(print(opened.volume)); },
     /** While the lights are down: close the open book and put it on a pile; `gone` go back to their shelves. */
     makeRoom(gone: Pick[]) {
       const old = opened;
@@ -484,7 +510,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
         for (const pile of piles) if (pile.includes(k)) pile.splice(pile.indexOf(k), 1);
         rest(k, 'shelf');
       }
-      if (old && !gone.includes(old)) shorter().push(old);
+      if (old && !gone.includes(old)) pileFor(old).push(old);
       for (const pile of piles) for (const k of pile) rest(k, 'desk');
     },
     /** Open a closed book from a pile; the open one takes a place on the piles. */
@@ -499,7 +525,8 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
       }
       const above = pile.slice(pile.indexOf(k) + 1);
       pile.splice(pile.indexOf(k), 1);
-      pile.push(old);
+      // The two change places, unless one of them is the notebook.
+      pileFor(old, pile === piles[2] ? undefined : pile).push(old);
       await Promise.all([
         ...above.map((a) => move(a, () => pilePose(a), 380).then(() => rest(a, 'desk'))),
         move(k, () => readingPose(k), 900, 0.2),

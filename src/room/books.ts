@@ -28,6 +28,8 @@ export function sizeOf(n: number, lang: Volume['lang']): THREE.Vector3 {
   const tall = 0.268 + vary(3) * 0.03;
   return new THREE.Vector3((lang === 'en' ? 0.034 : 0.029) + vary(7) * 0.011, tall, tall * 0.7);
 }
+/** The reader's notebook: thin, and a little smaller than a book. */
+export const notebookSize = () => new THREE.Vector3(0.017, 0.262, 0.262 * 0.7);
 /** Room on one row of the reader's own books, and the space left between two of them. */
 export const OWN = { rows: 2, wide: 0.826, gap: 0.0012 };
 /** The same for the reader's own books, never so thick that one is left without a place. */

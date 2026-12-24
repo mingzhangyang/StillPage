@@ -194,6 +194,12 @@ test('every spread stays on its two pages and never starts a line with a stop', 
   }
 });
 
+test('a rare character takes one square like any other', () => {
+  const p = { ...library.find(b => b.id === 'tao-an'), chapter: '', page: 0, continued: false, lines: ['牛头已入𬊈所。𬊈已，舁至'] };
+  const [line] = linesOf(page.compose(p, measure));
+  assert.deepEqual(new Set(line.runs.filter(r => /[^，。]/.test(r.text)).map(r => r.width)), new Set([30]));
+});
+
 test('a heading is never left alone at the foot of a page, and a short poem is not cut in two', () => {
   for (const b of library) for (let n = 2; n <= places.lastPage(b); n += 2) {
     const { blocks } = page.compose(lie(b, n), measure, 1);
@@ -207,16 +213,40 @@ test('a heading is never left alone at the foot of a page, and a short poem is n
   assert.ok(pages.filter(cut).length < pages.length / 5);
 });
 
-test('one’s own book shows its marks, and falls open where enough is left to read', () => {
-  const marks = Array.from({ length: 30 }, (_, i) => ({ chapter: '第一章', text: `第${i}条划线，` + '字'.repeat(40), note: i === 29 ? '想法' : '', date: '' }));
-  const own = { id: 'me:1', lang: 'zh-CN', book: '书', author: '', chapter: '我的划线', page: 0, continued: false, cloth: '#000000', source: '', lines: [], marks };
-  assert.equal(page.anywhere(marks, 0), 0);
-  const last = page.anywhere(marks, 0.9999);
-  assert.ok(last > 10 && last < 29);
-  assert.ok(wordsOf(page.compose({ ...own, marks: marks.slice(last) }, measure)).includes(`第${last}条`));
-  assert.ok(wordsOf(page.compose({ ...own, marks: marks.slice(last) }, measure)).includes('想法'));
-  assert.equal(page.anywhere([], 0.5), 0);
-  assert.ok(wordsOf(page.compose({ ...own, marks: [] }, measure)).includes('书'));
+const written = (book, n, more = {}) => ({ book, author: '', marks: Array.from({ length: n }, (_, i) => ({ chapter: '第一章', text: `${book}第${i}条，` + '字'.repeat(40), note: '', date: '', ...more })) });
+const notes = (leaves) => ({ id: 'notebook', lang: 'zh-CN', book: '读书笔记', author: '', chapter: '', page: 0, continued: false, lines: [], leaves });
+
+test('the notebook opens anywhere, but where enough is left to read', () => {
+  const books = [written('甲', 30), written('空', 0), written('乙', 30)];
+  const at = (luck, book) => page.leaf(books, luck, book).map(b => [b.book, b.marks.length]);
+  assert.deepEqual(at(0), [['甲', 30], ['乙', 30]]);
+  assert.deepEqual(at(0.25), [['甲', 17], ['乙', 30]]);
+  assert.equal(at(0.9999)[0][0], '乙');
+  assert.ok(at(0.9999)[0][1] > 5);
+  assert.deepEqual(at(0, 2), [['乙', 30]]);
+  assert.equal(at(0.9999, 0)[0][0], '甲');
+  assert.deepEqual(page.leaf([written('空', 0)], 0.5), []);
+  assert.deepEqual(page.leaf([written('丙', 1)], 0.99).map(b => b.marks.length), [1]);
+});
+
+test('notes stand on the ruled lines, whole, with their book above and the thought beside', () => {
+  const leaves = [written('甲', 3, { note: '我的想法', date: '2024/3/9' }), written('A Book', 40, { chapter: '', text: 'A line of some length that somebody marked in an English book, and liked.' })];
+  for (const scale of [1, 1.1, 1.4, 1.7]) {
+    const spread = page.compose(notes(leaves), measure, scale);
+    const lines = linesOf(spread);
+    const words = wordsOf(spread);
+    assert.ok(words.includes('《甲》') && words.includes('第一章') && words.includes('我的想法 2024/3/9'), `×${scale}`);
+    for (const l of lines) {
+      assert.equal((l.y - 132) % spread.ruled, 0, `×${scale}`);
+      const last = l.runs.at(-1);
+      const [from, to] = l.page ? [942, 1662] : [92, 822];
+      assert.ok(l.runs[0].x >= from - 1 && last.x + last.width / 2 <= to && l.y <= 1108, `×${scale}`);
+    }
+    assert.ok(lines.some(l => l.page === 1), `×${scale}`);
+    if (scale < 1.4) assert.ok(words.includes('A Book'));
+    // The last note is there to its end.
+    assert.match(words, /(liked\.|2024\/3\/9)$/, `×${scale}`);
+  }
 });
 
 /* ---------- The desk ---------- */
@@ -273,7 +303,6 @@ test('books of one’s own are kept in this browser until they are taken away', 
   const two = new Desk(store, 5); // another tab, opened before anything was brought in
   const [a, b] = mine(2);
   assert.deepEqual(one.shelve([a], ownId(a)), { left: 0, saved: true });
-  assert.equal(one.ids[0], ownId(a));
   two.shelve([b], ownId(b));
   assert.deepEqual(new Desk(store, 5).mine.map(p => p.book).sort(), ['书0', '书1']);
   assert.deepEqual(new Desk(store, 5).shelve(mine(SHELF + 2), null), { left: 2, saved: true });
@@ -281,7 +310,30 @@ test('books of one’s own are kept in this browser until they are taken away', 
   last.clear();
   assert.equal(store.kept.has('stillpage-notes'), false);
   assert.equal(last.ids.length, 3);
-  assert.ok(last.ids.every(id => !id.startsWith('me:')));
+  assert.ok(!last.ids.includes('notebook'));
+});
+
+test('the notebook lies beside the books as long as something is in it', () => {
+  const { Desk, ownId, ROOM } = desk;
+  const store = storage();
+  const d = new Desk(store, 5);
+  const [a] = mine(1);
+  const blank = { book: '没有划线的书', author: '', marks: [] };
+  d.shelve([blank], ownId(blank));
+  assert.ok(!d.ids.includes('notebook'));
+  assert.equal(d.turnTo(ownId(blank)), false);
+  d.shelve([a], ownId(a));
+  assert.equal(d.ids[0], 'notebook');
+  assert.equal(d.leaf, ownId(a));
+  assert.equal(d.turnTo('walden'), false);
+  // It takes no book's place, and is never the one to go.
+  const more = d.books.map(p => p.id).filter(id => !d.ids.includes(id)).slice(0, 4);
+  assert.equal(more.flatMap(id => d.open(id)).length, 3 + 4 - ROOM);
+  assert.equal(d.ids.length, ROOM + 1);
+  assert.ok(d.ids.includes('notebook'));
+  d.save();
+  assert.deepEqual(new Desk(store, 5).ids, d.ids);
+  assert.deepEqual(new Desk(store, 6).ids, [...new Desk(null, 6).ids, 'notebook']);
 });
 
 test('a browser that keeps nothing, or not enough, is no obstacle', () => {
@@ -291,6 +343,7 @@ test('a browser that keeps nothing, or not enough, is no obstacle', () => {
     const d = new Desk(store, 5);
     assert.equal(d.lasting, lasting);
     assert.deepEqual(d.shelve([a], ownId(a)), { left: 0, saved: false });
-    assert.equal(d.own(d.ids[0]).marks.length, 2000);
+    assert.equal(d.own(ownId(a)).marks.length, 2000);
+    assert.equal(d.ids[0], 'notebook');
   }
 });

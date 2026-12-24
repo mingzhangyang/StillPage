@@ -1,6 +1,6 @@
-import { Desk, dayOf, SHELF } from './desk';
+import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
 import type { Book } from './library';
-import { anywhere, compose, copyWhole, draw, flow, lay, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
+import { compose, copyWhole, draw, flow, lay, leaf, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
 import { lastPage, read } from './places';
 
@@ -39,7 +39,7 @@ try {
 /** Books that lie open somewhere. Every time this page is loaded, that is somewhere else. */
 const places = new Map<string, Passage>();
 async function ready(id: string): Promise<void> {
-  if (places.has(id) || desk.own(id)) return;
+  if (places.has(id) || id === NOTEBOOK.id || desk.own(id)) return;
   const book = desk.book(id);
   const last = lastPage(book);
   const [which, number] = bidden.split(' ');
@@ -52,9 +52,12 @@ async function ready(id: string): Promise<void> {
 }
 function passage(id: string): Passage {
   const nowhere = { chapter: '', page: 0, lines: [], continued: false };
-  const own = desk.own(id);
-  // One's own book falls open somewhere else each time.
-  if (own) return { ...own, ...nowhere, chapter: '我的划线', marks: own.marks.slice(anywhere(own.marks, Math.random())) };
+  if (id === NOTEBOOK.id) {
+    // Somewhere else each time it is opened, unless a certain book was asked for.
+    const at = desk.mine.findIndex((b) => b.id === desk.leaf);
+    desk.leaf = null;
+    return { ...NOTEBOOK, ...nowhere, leaves: leaf(desk.mine, Math.random(), at) };
+  }
   const book = desk.book(id);
   return places.get(id) ?? { ...book, ...nowhere, lines: [`# ${book.book}`, '@ 没有取到这本书的文字，请检查网络后刷新'] };
 }
@@ -80,7 +83,7 @@ const scaleFor = (unit: number) => Math.round(Math.min(Math.max(16 / (SIZE * uni
 
 const nameOf = (p: Pick<Book, 'lang' | 'book'>) => (p.lang === 'en' ? p.book : `《${p.book}》`);
 const named = (p: Passage) => {
-  print.setAttribute('aria-label', [nameOf(p), p.author].filter(Boolean).join(' '));
+  print.setAttribute('aria-label', [p.leaves ? p.book : nameOf(p), p.author].filter(Boolean).join(' '));
 };
 
 /** A tab opened in the background waits, instead of building a room nobody sees. */
@@ -114,6 +117,8 @@ whenVisible()
       books: desk.books,
       own: () => desk.mine,
       ownRoom: SHELF,
+      notebook: NOTEBOOK,
+      turnTo: (id) => desk.turnTo(id),
       desk: () => desk.ids,
       place(id) {
         const gone = desk.open(id);
@@ -138,7 +143,11 @@ whenVisible()
       about(id) {
         const own = desk.own(id);
         const book = desk.book(id);
-        return { title: nameOf(book), line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · ') };
+        return {
+          title: nameOf(book),
+          line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · '),
+          bring: !own ? '带回桌上' : own.marks.length ? '翻开笔记' : '',
+        };
       },
     }),
   )

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { type Book, bookShape, dressBooks, fillShelf, HAN, library, OWN, sizeOf, sizesOf, type Volume } from './books';
+import { type Book, bookShape, dressBooks, fillShelf, HAN, library, notebookSize, OWN, sizeOf, sizesOf, type Volume } from './books';
 import { board, bookcase, brass, CASE, lamp } from './furniture';
 import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y } from './light';
 import { pickable } from './picks';
@@ -24,7 +24,7 @@ interface Slot { bay: number; row: number; x: number; volume: Volume; n: number 
 interface Chunk { centre: THREE.Vector3; far: THREE.Mesh; near: THREE.Mesh; away?: boolean }
 
 /** `books`: every book that can be taken down, in the order they stand; `own`: room for that many of the reader's. */
-export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, books: Volume[], own: number, print: (volume: Volume) => HTMLCanvasElement) {
+export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, books: Volume[], own: number, notebook: Volume, print: (volume: Volume) => HTMLCanvasElement) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0c0805');
   scene.fog = new THREE.FogExp2('#1c110a', 0.028);
@@ -212,11 +212,11 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
 
   /* Books */
   const small = Math.min(screen.width, screen.height) < 500;
-  const stock = library(Math.min(8, sharpest), small, books);
+  const stock = library(Math.min(8, sharpest), small, [...books, notebook]);
   const binding = new THREE.MeshStandardMaterial();
   lit(binding, dressBooks(binding, stock, leather));
   const shapes = [bookShape(false), bookShape(true)];
-  const picks = pickable({ scene, camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own, print });
+  const picks = pickable({ scene, camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print });
   const chunks: Chunk[] = [];
   const shelves: THREE.BufferGeometry[] = [];
   /** Rows that make way for the reader's own books: where each starts, and what usually stands there. */
@@ -371,8 +371,8 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
   const plaque = add(new THREE.PlaneGeometry(0.112, 0.021), std({ map: engraved, roughness: 0.38, metalness: 0.45 }));
   plaque.applyMatrix4(ownRows[0].at.clone().multiply(new THREE.Matrix4().makeTranslation(0.414, -0.0135, 0.0305)));
 
-  /** Stand the reader's books on their own shelf, in place of whatever was there. */
-  const shelve = (mine: Volume[]) => {
+  /** Stand the reader's books on their own shelf, in place of whatever was there. `noted`: the notebook is about, too. */
+  const shelve = (mine: Volume[], noted: boolean) => {
     picks.forget(books.length);
     const spinesOf = stock.mine(mine);
     const sizes = sizesOf(mine);
@@ -388,6 +388,7 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     });
     ownRows.forEach(({ chunk }, i) => { chunk.away = mine.length > 0 && i <= row; });
     plaque.visible = mine.length > 0;
+    if (noted) picks.add(notebook, new THREE.Matrix4(), notebookSize());
   };
 
   return { scene, picks, detail, reflect, shelve, mirror: light.mirror };

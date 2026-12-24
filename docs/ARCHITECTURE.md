@@ -9,8 +9,8 @@
 > | `lengths.ts` | 各书每一部分的长度，由 `scripts/books/build.py` 生成 | 无 |
 > | `places.ts` | 随手翻开：由页码找到所在部分，加载，并从标题、段落、诗节或句子开始 | library, lengths |
 > | `notebooks.ts` | 解析微信读书的各种导出，纯函数 | 无 |
-> | `desk.ts` | 每日一书、桌面上的书、自己的书及其本地存储 | library, notebooks |
-> | `page.ts` | 排一个对开页；同一份版面既画到书页上，也铺成可选择的文字 | library, notebooks, places（均为类型） |
+> | `desk.ts` | 每日一书、桌面上的书和笔记本、自己的书及其本地存储 | library, notebooks |
+> | `page.ts` | 排一个对开页，书页或笔记本；同一份版面既画到书页上，也铺成可选择的文字 | library, notebooks, places（均为类型） |
 > | `panel.ts` | “放入我的书”面板 | desk, notebooks |
 > | `room/` | 3D 大厅、行走、取书；不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
 >

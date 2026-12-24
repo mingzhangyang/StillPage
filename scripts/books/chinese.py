@@ -478,6 +478,7 @@ def simple(lines, book, convert, back):
         if book == 'yi-jing' or '《乾》' in body:
             body = re.sub('(?<!噬)乾', '\ue000', body)
         body = body.translate(PUNCTUATION).replace('—', '——')
+        body = re.sub('(《[^《》，]*)。(?=[^《》]+》)', r'\1·', body)
         # Words that some editions leave out stand in brackets.
         if book in ('zhuang-zi', 'dao-de-jing', 'lun-yu', 'chuan-xi-lu'):
             body = re.sub('[（）]', '', body)

@@ -6,10 +6,13 @@ export const ROOM = 5;
 /** Most books of the reader's own; two rows of a bookcase. */
 export const SHELF = 40;
 
+/** What the reader marked and thought, in all their books: a notebook that lies beside the others. */
+export const NOTEBOOK: Book = { id: 'notebook', lang: 'zh-CN', book: '读书笔记', author: '', cloth: '#22262c', source: '' };
+
 const DESK = 'stillpage-desk';
 const NOTES = 'stillpage-notes';
 
-/** A book of the reader's own, made of what they marked in it. */
+/** A book of the reader's own. There is no text of it, only what they marked. */
 export interface Own extends Book { marks: Mark[] }
 
 /** Every book has its day before the first comes round again, neighbours on the shelf well apart. */
@@ -52,8 +55,10 @@ export class Desk {
   readonly books = library;
   /** The reader's own. */
   mine: Own[] = [];
-  /** What lies on the desk now, the open book first. */
+  /** What lies on the desk now, the open book first. The notebook is always there once something is in it. */
   ids: string[];
+  /** The book at which the notebook is to be opened; else anywhere. */
+  leaf: string | null = null;
   /** Whether this page may keep anything at all. */
   readonly lasting: boolean;
   private notebooks: Notebook[];
@@ -66,20 +71,26 @@ export class Desk {
 
     const kept = this.read(DESK) as { day?: number; books?: unknown } | null;
     const ids = Array.isArray(kept?.books) ? (kept.books as unknown[]).filter((id): id is string => typeof id === 'string') : [];
-    const sound = kept?.day === day && ids.length >= 3 && ids.length <= ROOM && new Set(ids).size === ids.length && ids.every((id) => this.has(id));
+    const books = ids.filter((id) => id !== NOTEBOOK.id);
+    const sound = kept?.day === day && books.length >= 3 && books.length <= ROOM && new Set(ids).size === ids.length && ids.every((id) => this.has(id));
     this.ids = sound ? ids : this.usual();
+    this.layNotebook();
     // A book asked for by address opens, whatever was on the desk.
     if (library.some((b) => b.id === wanted)) this.open(wanted!);
   }
 
-  /** Today's book, then yesterday's and the day before's, or one of the reader's own. */
+  /** Today's book, then yesterday's and the day before's. */
   usual(): string[] {
-    const own = this.mine.length ? this.mine[this.day % this.mine.length].id : null;
-    return [daily(this.day), own ?? daily(this.day - 1), daily(this.day - (own ? 1 : 2))];
+    return [0, 1, 2].map((ago) => daily(this.day - ago));
   }
 
-  has(id: string): boolean {
-    return [...library, ...this.mine].some((b) => b.id === id);
+  /** Whether it can lie on the desk. */
+  private has(id: string): boolean {
+    return id === NOTEBOOK.id ? this.mine.some((b) => b.marks.length) : library.some((b) => b.id === id);
+  }
+
+  private layNotebook(): void {
+    if (this.has(NOTEBOOK.id) && !this.ids.includes(NOTEBOOK.id)) this.ids.push(NOTEBOOK.id);
   }
 
   own(id: string): Own | undefined {
@@ -87,21 +98,29 @@ export class Desk {
   }
 
   book(id: string): Book {
-    return this.own(id) ?? library.find((b) => b.id === id)!;
+    return this.own(id) ?? [...library, NOTEBOOK].find((b) => b.id === id)!;
   }
 
   /** Lay a book open on the desk; answers with the ones that have to go back to their shelves. */
   open(id: string): string[] {
     const all = [id, ...this.ids.filter((x) => x !== id)];
-    this.ids = all.slice(0, ROOM);
-    return all.slice(ROOM);
+    const gone = all.filter((x) => x !== NOTEBOOK.id).slice(ROOM);
+    this.ids = all.filter((x) => !gone.includes(x));
+    return gone;
+  }
+
+  /** Open the notebook at one of the reader's own books; false if nothing is marked in it. */
+  turnTo(id: string): boolean {
+    if (!this.own(id)?.marks.length) return false;
+    this.leaf = id;
+    return true;
   }
 
   save(): void {
     this.keep(DESK, { day: this.day, books: this.ids });
   }
 
-  /** Put the reader's books on their shelf, `show` open on the desk. `left`: how many found no place. */
+  /** Put the reader's books on their shelf, and open the notebook at `show`. `left`: how many found no place. */
   shelve(more: Notebook[], show: string | null): { left: number; saved: boolean } {
     // Another tab may have brought some in since this one was opened.
     const all = merge(this.lasting ? this.stored() : this.notebooks, more);
@@ -118,8 +137,8 @@ export class Desk {
     this.mine = notebooks.map(asBook);
     const saved = notebooks.length ? this.keep(NOTES, notebooks) : this.drop(NOTES);
     this.ids = this.ids.filter((id) => this.has(id));
-    if (show && this.has(show)) this.open(show);
-    for (const id of this.usual()) if (this.ids.length < 3 && !this.ids.includes(id)) this.ids.push(id);
+    if (show && this.turnTo(show)) this.open(NOTEBOOK.id);
+    this.layNotebook();
     this.save();
     return saved;
   }

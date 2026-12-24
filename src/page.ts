@@ -1,4 +1,4 @@
-import type { Mark } from './notebooks';
+import type { Notebook } from './notebooks';
 import type { Book } from './library';
 import type { Place } from './places';
 
@@ -17,17 +17,21 @@ const FOOT = 1104;
 /** Size of the type, before it is enlarged for small screens. */
 export const SIZE = 30;
 
-/** What lies open: a place in a book, or the reader's own highlights and thoughts. */
-export type Passage = Pick<Book, 'lang' | 'book' | 'author'> & Place & { marks?: Mark[] };
+/** What lies open: a place in a book, or in the reader's notebook, where book after book was copied from. */
+export type Passage = Pick<Book, 'lang' | 'book' | 'author'> & Place & { leaves?: Notebook[] };
 
 const INK = '#0f0a06';
 const LATIN = 'Georgia, "Times New Roman", "Liberation Serif", serif';
 const HAN = '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif';
 /** The reader's own hand. */
 const HAND = '"Kaiti SC", STKaiti, KaiTi, "LXGW WenKai", "AR PL UKai CN", "Segoe Print", "Bradley Hand", cursive';
+const LATIN_HAND = '"Bradley Hand", "Segoe Print", "Comic Neue", cursive';
+const BLUE = '#17387f';
 const CLOSE = '，。、；：？！”’）》〉」』…';
 const OPEN = '“‘（《〈「『';
-const QUOTES = '“”‘’';
+/** Marks that are a whole square wide in some fonts and narrow in others. */
+const LOOSE = '“”‘’·';
+const isRare = (c: string) => c.codePointAt(0)! > 0xffff;
 const isHan = (text: string) => /[一-鿿]/.test(text);
 
 /** Width of a text in a CSS font. */
@@ -55,6 +59,8 @@ export interface Spread {
   blocks: Block[];
   /** Running heads and page numbers. */
   heads: { text: string; x: number; end: boolean; spaced: boolean; size: number }[];
+  /** Distance of the lines on ruled paper. */
+  ruled?: number;
 }
 
 const fontOf = (l: Pick<Line, 'size' | 'face' | 'weight'>, italic = false) =>
@@ -65,14 +71,14 @@ interface Ink { face: string; size: number; step: number; colour?: string; under
 const PALE = '#57482f';
 
 /** `scale` enlarges the type for screens on which the book looks small. */
-export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spread {
+export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   const zh = p.lang === 'zh-CN';
   const at = (n: number) => Math.round(n * scale);
   const face = zh ? HAN : LATIN;
   const body: Ink = { face, size: at(SIZE), step: at(zh ? 50 : 47) };
   const blocks: Block[] = [];
   let page: 0 | 1 = 0;
-  let y = TOP + sink;
+  let y = TOP;
   let full = false;
 
   /** Room for one more line; answers with where it goes. */
@@ -114,7 +120,8 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
     const wide = parts.map((c, i) => {
       if (/^[ -~À-ɏ]/.test(c)) return measure(fontOf(look), c) / em;
       const next = parts[i + 1];
-      if (c.length > 1) return c.length;
+      const squares = [...c].length; // rare characters take two units of a string
+      if (squares > 1) return squares;
       return next && c !== '…' && CLOSE.includes(c) && (CLOSE.includes(next) || OPEN.includes(next)) ? 0.5 : 1;
     });
     const inset = ink.inset ?? 0;
@@ -144,7 +151,9 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
   /** `verse`: a line of a poem, which is not spread out and hangs in if it has to go on below. */
   const latin = (text: string, indent: number, ink: Ink = body, verse = false) => {
     const block: Block = { tag: 'p', lines: [] };
-    const look = { size: ink.size, face: LATIN, weight: 400, colour: ink.colour ?? INK };
+    const look = { size: ink.size, face: ink.face, weight: 400, colour: ink.colour ?? INK };
+    const inset = ink.inset ?? 0;
+    const wide = WIDE - inset;
     let italic = false;
     const words = text.split(/ +/).map((raw) => {
       // A word may carry the start or the end of an italic run, or both.
@@ -160,13 +169,14 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
       const start = first ? indent : verse ? indent * 2 : 0;
       let x = start;
       let n = i;
-      while (n < words.length && (n === i || x + words[n].width <= WIDE)) { x += words[n].width + gap; n++; }
+      while (n < words.length && (n === i || x + words[n].width <= wide)) { x += words[n].width + gap; n++; }
       const row = words.slice(i, n);
-      const slack = !verse && n < words.length && row.length > 1 ? (WIDE - (x - gap)) / (row.length - 1) : 0;
+      const slack = !verse && n < words.length && row.length > 1 ? (wide - (x - gap)) / (row.length - 1) : 0;
       const spot = place(ink.step);
       if (!spot) break;
       const runs: Run[] = [];
-      let k = LEFT[spot.page] + start;
+      const from = LEFT[spot.page] + inset + start;
+      let k = from;
       row.forEach((word, w) => {
         word.parts.forEach((q, j) => {
           runs.push({ text: q.text, x: k, width: q.width, ...(q.italic ? { italic: true } : {}), ...(w && !j ? { spaced: true } : {}) });
@@ -174,7 +184,7 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
         });
         k += gap + slack;
       });
-      block.lines.push({ ...spot, ...look, gap: slack, runs, ...(ink.under ? { under: [LEFT[spot.page] + start, k - gap - slack] as [number, number] } : {}) });
+      block.lines.push({ ...spot, ...look, gap: slack, runs, ...(ink.under ? { under: [from, k - gap - slack] as [number, number] } : {}) });
       i = n;
     }
     if (block.lines.length) blocks.push(block);
@@ -190,7 +200,7 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
       let to = i;
       while (versesOf(p.lines[from - 1])) from--;
       while (versesOf(p.lines[to + 1])) to++;
-      const longest = Math.max(...p.lines.slice(from, to + 1).flatMap((l) => halves(versesOf(l)!)).map((v) => v.replace(/[，。？！；]$/, '').length));
+      const longest = Math.max(...p.lines.slice(from, to + 1).flatMap((l) => halves(versesOf(l)!)).map((v) => [...v.replace(/[，。？！；]$/, '')].length));
       const block: Block = { tag: 'p', lines: [] };
       for (const v of halves(verses)) han(v, Math.max(0, Math.floor((Math.floor(WIDE / body.size) - longest) / 2)), body, block);
     } else {
@@ -223,64 +233,61 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
     return top + at(62) + height > FOOT && height < FOOT - TOP && FOOT - top < (FOOT - TOP) * 0.45 ? FOOT : body.step * 2;
   };
 
-  const short = p.book.length > 24 ? p.book.split(/[：:（(]/)[0].slice(0, 24) : p.book;
-  const empty = p.marks && !p.marks.length;
-  if (empty) {
-    // Nothing marked yet: the book lies open at its title page.
-    page = 1;
-    y = TOP + 300;
-    centred(short, at(Math.min(58, (WIDE - 20) / Math.max(1, short.length * (zh ? 1 : 0.55)))), at(96), 'h1');
-    if (p.author) centred(p.author.slice(0, 40), at(28), at(60));
-  } else if (p.marks) {
-    let chapter = '';
-    for (const m of p.marks) {
-      if (full) break;
-      // Rather end the spread early than cut a highlight short.
-      const rows = Math.ceil(m.text.length / ((isHan(m.text) ? 20 : 44) / scale)) + Math.ceil(m.note.length / (17 / scale));
-      if (page && y > TOP + 420 && y + rows * at(51) > FOOT + 40) break;
-      if (m.chapter && m.chapter !== chapter) {
-        chapter = m.chapter;
-        if (y > TOP) y += 14;
-        if (y + at(40) + body.step * 2 > FOOT) y = FOOT + 1;
-        han(chapter.length > 40 ? `${chapter.slice(0, 39)}…` : chapter, 0, { face, size: at(23), step: at(54), colour: PALE }, { tag: 'h2', lines: [] });
-      }
-      const ink = { ...body, step: at(52), under: true };
-      if (m.text) {
-        if (isHan(m.text)) han(m.text, 0, { ...ink, face: HAN });
-        else latin(m.text, 0, ink);
-      }
-      if (m.note) {
-        y += m.text ? 4 : 0;
-        han(m.date ? `${m.note}　${m.date}` : m.note, 0, { face: HAND, size: at(31), step: at(47), colour: '#0f2f73', inset: at(62) }, { tag: 'p', hand: true, lines: [] });
-      }
-      y += 26;
+  if (p.leaves) {
+    // On ruled paper everything stands on the lines, and a highlight is rather left out than cut short.
+    const step = at(52);
+    const pen = (text: string, ink: Partial<Ink>, look: Partial<Block> = {}) => {
+      const before = blocks.length;
+      const own = { size: at(30), step, ...ink };
+      if (isHan(text) || !text.includes(' ')) han(text, 0, { ...own, face: HAND });
+      else latin(text, 0, { ...own, face: LATIN_HAND }, true);
+      if (blocks.length > before) Object.assign(blocks[before], look);
+    };
+    const rowsOf = (text: string, wide = WIDE) => Math.ceil((squares(text) * at(30) * 1.04) / wide);
+    const left = () => Math.floor((FOOT + 4 - y) / step) + 1;
+    for (const { book, author, marks } of p.leaves) {
+      let chapter = '';
+      marks.forEach((m, i) => {
+        if (full) return;
+        const title = !i && [/[一-鿿]/.test(book) ? `《${book}》` : book, author].filter(Boolean).join('　');
+        const named = m.chapter && m.chapter !== chapter;
+        const rows = rowsOf(m.text) + rowsOf(m.note, WIDE - at(62));
+        if (y > TOP) y += step;
+        const head = (title ? 1 : 0) + (named ? 1 : 0);
+        if (page && blocks.length && head + rows > left()) { full = true; return; }
+        if (head && head + 2 > left()) y = FOOT;
+        if (title) pen(shorten(title, 19 / scale), { size: at(33), under: true }, { tag: 'h1' });
+        if (named) pen(shorten(m.chapter, 26 / scale), { size: at(24), colour: PALE }, { tag: 'h2' });
+        chapter = m.chapter || chapter;
+        if (m.text) pen(m.text, {});
+        if (m.note) pen(m.date ? `${m.note}　${m.date}` : m.note, { colour: BLUE, inset: at(62) }, { hand: true });
+      });
     }
-    // A handful of lines sits better a little way down the page.
-    if (!sink && !page && FOOT - y > 200) return compose(p, measure, scale, (FOOT - y) * 0.32);
-  } else {
-    p.lines.forEach((line, i) => {
-      if (full) return;
-      const [, mark, words] = /^(##?|@|>) (.*)$/.exec(line) ?? [];
-      const after = p.lines[i - 1]?.startsWith('#') || p.lines[i - 1]?.startsWith('@ ');
-      if (mark === '#') {
-        y += i ? (y > TOP ? at(34) : 0) : 46;
-        const height = at(i ? 76 : 92);
-        centred(words, at(i ? 34 : zh ? 38 : 36), height, 'h1', p.lines[i + 1]?.startsWith('## ') ? at(62) + needs(i + 1, y + height) : body.step * 2);
-      } else if (mark === '##') {
-        if (y > TOP && !after) y += at(14);
-        centred(words, at(zh ? 34 : 31), at(62), 'h2', needs(i, y));
-      } else if (mark === '@') centred(words, at(23), at(54), 'p', body.step, PALE);
-      else if (mark) {
-        if (y > TOP && !after && !p.lines[i - 1]?.startsWith('> ')) y += at(10);
-        stanza(i);
-      } else if (zh) han(line, i || !p.continued ? 2 : 0);
-      else latin(line, after || (!i && p.continued) ? 0 : at(38));
-    });
+    return { lang: p.lang, blocks, heads: [], ruled: step };
   }
+
+  p.lines.forEach((line, i) => {
+    if (full) return;
+    const [, mark, words] = /^(##?|@|>) (.*)$/.exec(line) ?? [];
+    const after = p.lines[i - 1]?.startsWith('#') || p.lines[i - 1]?.startsWith('@ ');
+    if (mark === '#') {
+      y += i ? (y > TOP ? at(34) : 0) : 46;
+      const height = at(i ? 76 : 92);
+      centred(words, at(i ? 34 : zh ? 38 : 36), height, 'h1', p.lines[i + 1]?.startsWith('## ') ? at(62) + needs(i + 1, y + height) : body.step * 2);
+    } else if (mark === '##') {
+      if (y > TOP && !after) y += at(14);
+      centred(words, at(zh ? 34 : 31), at(62), 'h2', needs(i, y));
+    } else if (mark === '@') centred(words, at(23), at(54), 'p', body.step, PALE);
+    else if (mark) {
+      if (y > TOP && !after && !p.lines[i - 1]?.startsWith('> ')) y += at(10);
+      stanza(i);
+    } else if (zh) han(line, i || !p.continued ? 2 : 0);
+    else latin(line, after || (!i && p.continued) ? 0 : at(38));
+  });
 
   const heads: Spread['heads'] = [];
   const head = (text: string, x: number, end: boolean) => {
-    if (!zh && !p.marks) text = text.toUpperCase();
+    if (!zh) text = text.toUpperCase();
     // The number of the chapter will do where there is no room for its title.
     if (zh && text.length > 18) [text] = text.split('\u3000');
     const base = zh ? 21 : 19;
@@ -289,19 +296,33 @@ export function compose(p: Passage, measure: Measure, scale = 1, sink = 0): Spre
     while (wide() > most / 0.72) text = text.replace(/[\s,;:—-]*[^\s—-]+…?$/, '…');
     if (text) heads.push({ text, x, end, spaced: true, size: Math.min(base, (base * most) / wide()) });
   };
-  head(short, LEFT[0] + 70, false);
-  if (!empty) head(p.chapter, LEFT[1] + WIDE - 70, true);
+  head(p.book, LEFT[0] + 70, false);
+  head(p.chapter, LEFT[1] + WIDE - 70, true);
   const size = zh ? 21 : 19;
   if (p.page) heads.push({ text: String(p.page), x: LEFT[0], end: false, spaced: false, size }, { text: String(p.page + 1), x: LEFT[1] + WIDE, end: true, spaced: false, size });
   return { lang: p.lang, blocks, heads };
 }
 
-/** The mark at which the reader's own book falls open: any one, as long as enough follow to fill the spread. `luck`: 0 … 1. */
-export function anywhere(marks: Mark[], luck: number): number {
-  let last = marks.length - 1;
+/** Width of a text in Chinese characters, more or less. */
+const squares = (text: string) => [...text].reduce((sum, c) => sum + (/[ -~À-ɏ]/.test(c) ? 0.55 : 1), 0);
+const shorten = (text: string, most: number) => {
+  if (squares(text) <= most) return text;
+  while (squares(text) > most - 1) text = text.slice(0, -1);
+  return `${text.trimEnd()}…`;
+};
+
+/**
+ * Open the notebook at any highlight, as long as enough follow to fill the spread; or at one in the
+ * book number `book`. `luck`: 0 … 1. Book after book follows, the way they were copied.
+ */
+export function leaf(books: Notebook[], luck: number, book = -1): Notebook[] {
+  const all = books.flatMap((b, n) => b.marks.map((m, i) => ({ n, i, size: m.text.length + m.note.length + 40 })));
+  const own = book < 0 ? all : all.filter((m) => m.n === book);
+  let last = own.length - 1;
   let room = 0;
-  while (last > 0 && (room += marks[last].text.length + marks[last].note.length + 40) < 620) last--;
-  return last > 0 ? Math.floor(luck * (last + 1)) : 0;
+  while (last > 0 && (room += own[last].size) < 620) last--;
+  const { n, i } = own[Math.max(0, last > 0 ? Math.floor(luck * (last + 1)) : 0)] ?? { n: 0, i: 0 };
+  return books.slice(n).map((b, k) => (k ? b : { ...b, marks: b.marks.slice(i) })).filter((b) => b.marks.length);
 }
 
 /* ---------- On paper ---------- */
@@ -327,16 +348,34 @@ export function draw(spread: Spread, sharp: number): HTMLCanvasElement {
   const g = canvas.getContext('2d')!;
   g.scale(sharp, sharp);
   g.textBaseline = 'alphabetic';
+  if (spread.ruled) {
+    g.lineWidth = 1.6;
+    for (const left of LEFT) {
+      g.strokeStyle = 'rgba(72,92,120,.34)';
+      for (let y = TOP + spread.ruled * 0.24; y < FOOT + spread.ruled; y += spread.ruled) {
+        g.beginPath();
+        g.moveTo(left - 62, y);
+        g.lineTo(left + WIDE + 62, y);
+        g.stroke();
+      }
+      g.strokeStyle = 'rgba(176,60,48,.38)';
+      g.beginPath();
+      g.moveTo(left - 22, 40);
+      g.lineTo(left - 22, SPREAD.height - 40);
+      g.stroke();
+    }
+  }
   for (const { lines } of spread.blocks) {
     for (const l of lines) {
       g.fillStyle = l.colour;
       for (const r of l.runs) {
         g.font = fontOf(l, r.italic);
         let x = r.x;
-        if (l.gap === undefined && QUOTES.includes(r.text)) {
-          // Fonts disagree on how wide a quotation mark is: place its ink ourselves.
+        if (l.gap === undefined && LOOSE.includes(r.text)) {
+          // Place its ink ourselves.
           const m = g.measureText(r.text);
-          if ('“‘'.includes(r.text)) x += l.size * 0.93 - m.actualBoundingBoxRight;
+          if (r.text === '·') x += (r.width - m.width) / 2;
+          else if ('“‘'.includes(r.text)) x += l.size * 0.93 - m.actualBoundingBoxRight;
           else x += l.size * 0.07 + m.actualBoundingBoxLeft;
         }
         g.fillText(r.text, x, l.y);
@@ -376,11 +415,11 @@ export function lay(into: HTMLElement, spread: Spread): void {
       line.style.cssText = `left:0;top:${l.y - l.size}px;color:${l.colour};font:${fontOf(l)};line-height:${Math.round(l.size * 1.3)}px`;
       if (l.gap === undefined) {
         // Stretches of whole squares. A new one begins where fonts disagree on the width:
-        // at quotation marks, and after punctuation that shares its square.
+        // at loose marks, after rare characters, and after punctuation that shares its square.
         let part: HTMLElement | null = null;
         l.runs.forEach((r, i) => {
           const before = l.runs[i - 1];
-          if (!part || QUOTES.includes(r.text) || QUOTES.includes(before.text) || (before.width < l.size && !/^[ -~À-ɏ]/.test(before.text))) {
+          if (!part || LOOSE.includes(r.text) || LOOSE.includes(before.text) || isRare(before.text) || (before.width < l.size && !/^[ -~À-ɏ]/.test(before.text))) {
             part = make('span');
             part.className = 'part';
             part.style.left = `${r.x}px`;
@@ -416,13 +455,15 @@ export function flow(into: HTMLElement, p: Passage): void {
     return el;
   };
   const parts: HTMLElement[] = [];
-  if (p.marks) {
-    let chapter = '';
-    parts.push(make('h1', p.book));
-    for (const m of p.marks) {
-      if (m.chapter && m.chapter !== chapter) parts.push(make('h2', (chapter = m.chapter)));
-      if (m.text) parts.push(make('p', m.text));
-      if (m.note) { const note = make('p', m.note); note.className = 'hand'; parts.push(note); }
+  if (p.leaves) {
+    for (const { book, marks } of p.leaves) {
+      let chapter = '';
+      parts.push(make('h1', book));
+      for (const m of marks) {
+        if (m.chapter && m.chapter !== chapter) parts.push(make('h2', (chapter = m.chapter)));
+        if (m.text) parts.push(make('p', m.text));
+        if (m.note) { const note = make('p', m.note); note.className = 'hand'; parts.push(note); }
+      }
     }
   } else {
     for (const line of p.lines) {
