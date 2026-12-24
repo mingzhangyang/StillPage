@@ -1,5 +1,7 @@
 * { box-sizing: border-box; margin: 0; }
 
+[hidden] { display: none !important; }
+
 html { background: #120b07; }
 
 body {
@@ -8,8 +10,10 @@ body {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
+body.pointing { cursor: pointer; }
 body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
 
 #room {
@@ -17,10 +21,10 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
   inset: 0;
   width: 100%;
   height: 100%;
+  /* A gentle photographic grade. */
+  filter: contrast(1.08) saturate(1.06);
+  transition: opacity 0.9s ease;
 }
-
-/* A gentle photographic grade. */
-#room { filter: contrast(1.1) saturate(1.08); }
 
 /* Lens fall-off towards the corners. */
 body::after {
@@ -28,143 +32,210 @@ body::after {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse 75% 80% at 50% 50%, transparent 55%, rgb(8 4 1 / 0.5));
+  background: radial-gradient(ellipse 78% 82% at 50% 50%, transparent 55%, rgb(8 4 1 / 0.5));
 }
 
 /* Keeps the off-screen part of the spread from widening the page on phones. */
-main { position: fixed; inset: 0; overflow: clip; }
+main { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
 
-#room { transition: opacity 0.9s ease; }
-.loading #room, .loading:not(.placed) .print, .loading #look, .loading .hint { opacity: 0; }
-
-/* Until the room is ready the text lies on a plain sheet. */
-.print { transition: background-color 0.9s ease; }
-.loading .print { background-color: #e9dcc4; }
+.loading #room, .loading:not(.placed) .print, .loading #look { opacity: 0; }
 
 /* ---------- The printed text ---------- */
 
 /*
- * One open spread, in its own flat coordinates. room/print.ts projects it onto
- * the page of the 3D book; the size here must match PRINT there.
+ * One open spread, in its own flat coordinates; its size must match SPREAD in page.ts.
+ * The words are drawn on the pages of the 3D book, and room/text.ts lays the real text
+ * over them, unseen, so that it can be selected, searched and read aloud.
  */
 .print {
-  --type: 20px;
-  --outer: 58px;
-  --inner: 62px;
   position: absolute;
   left: 0;
   top: 0;
-  width: 1120px;
-  height: 800px;
+  width: 1680px;
+  height: 1200px;
   transform-origin: 0 0;
-  color: #2a241c;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: var(--type);
-  line-height: 1.62;
+  transition: background-color 0.9s ease;
 }
 
-.print:lang(zh) {
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
-  line-height: 1.8;
-}
-
-/*
- * The text flows through two columns, one per page. Whatever does not fit is
- * cut at a whole line, the way any open spread stops mid-chapter. `clip`
- * (unlike `hidden`) also prevents find-in-page from scrolling the book.
- */
+/* The words cover both pages; clicks beside them reach the book. */
 .text {
   position: absolute;
-  inset: 84px var(--outer) 76px;
-  overflow: clip;
-  columns: 2;
-  column-gap: calc(var(--inner) * 2);
-  column-fill: auto;
-  text-align: justify;
-  hyphens: auto;
-  orphans: 1;
-  widows: 1;
+  inset: 90px 70px 80px;
+  pointer-events: auto;
   cursor: text;
+  text-spacing-trim: space-all;
+  text-autospace: no-autospace;
 }
 
-.text h1 {
-  margin: 1.1em 0 1.4em;
-  font-size: 1.35em;
-  font-weight: 400;
-  line-height: 1.4;
-  text-align: center;
-  text-wrap: balance;
-  hyphens: none;
-}
+.text > * { font-size: inherit; font-weight: inherit; }
 
-.text p { text-indent: 1.4em; }
-.text h1 + p { text-indent: 0; }
-.text:lang(zh) h1 { letter-spacing: 0.25em; text-indent: 0.25em; }
-.text:lang(zh) p { text-indent: 2em; }
+.line, .part { position: absolute; white-space: pre; }
+/* Lines are placed from the corner of the spread. */
+.line { margin: -90px 0 0 -70px; }
 
-.running,
-.folio {
-  position: absolute;
-  width: calc(560px - var(--outer) - var(--inner));
-  overflow: hidden;
-  color: #655a4a;
-  font-size: 15px;
-  line-height: 1.5;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.line { transition: color 0.9s ease; }
+body:not(.loading, .flat) .line { color: transparent !important; }
 
-.running { top: 36px; font-style: italic; }
-.running:lang(zh) { font-style: normal; letter-spacing: 0.2em; }
-.folio { bottom: 32px; }
-.running.left, .folio.left { left: var(--outer); }
-.running.right, .folio.right { right: var(--outer); }
+/* Until the room is ready the text lies on a plain sheet. */
+.loading .print { background-color: #e9dcc4; }
+
+/* Walking about, the book is out of reach but can still be read aloud. */
+.print.away { opacity: 0; }
+.away .text { pointer-events: none; user-select: none; }
 
 ::selection { background: rgb(166 138 88 / 0.4); }
 
 /* ---------- Controls ---------- */
 
-#look {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  min-width: 64px;
+button {
   min-height: 44px;
   padding: 0 18px;
   border: 1px solid rgb(255 232 196 / 0.28);
   border-radius: 22px;
-  background: rgb(24 14 8 / 0.62);
+  background: rgb(24 14 8 / 0.7);
   color: #f3e6cf;
-  font: 15px/1 system-ui, sans-serif;
-  letter-spacing: 0.1em;
+  font: 15px/1.2 system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif;
   cursor: pointer;
   transition: opacity 0.4s, background 0.2s;
 }
 
-#look:hover { background: rgb(60 36 20 / 0.85); }
-#look:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
+button:hover { background: rgb(60 36 20 / 0.85); }
+button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 
-.hint {
+#look, #mine {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+#mine { bottom: calc(max(16px, env(safe-area-inset-bottom)) + 54px); }
+
+#hint {
   position: fixed;
   left: 50%;
   top: 18px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
   padding: 9px 18px;
   border-radius: 18px;
-  background: rgb(24 14 8 / 0.62);
+  background: rgb(24 14 8 / 0.7);
   color: #f3e6cf;
-  font: 14px/1.4 system-ui, sans-serif;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
+  font: 14px/1.4 system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  text-align: center;
   pointer-events: none;
   transform: translateX(-50%);
   opacity: 0;
+  transition: opacity 0.8s;
 }
 
-body:not(.loading) .hint { animation: hint 6s ease 1s; }
+#hint.on { opacity: 1; }
 
-@keyframes hint {
-  12%, 80% { opacity: 1; }
+/* Drawn over the room while the reader changes places. */
+#curtain {
+  position: fixed;
+  inset: 0;
+  background: #0b0603;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.36s ease;
+}
+
+#curtain.on { opacity: 1; pointer-events: auto; }
+
+#card {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 14px 20px 16px;
+  border-radius: 20px;
+  background: rgb(24 14 8 / 0.78);
+  color: #f3e6cf;
+  font: 14px/1.4 system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+#card b { font-size: 19px; font-weight: 600; }
+#card span { opacity: 0.8; }
+#card div { display: flex; gap: 10px; margin-top: 10px; }
+#card button { background: none; }
+#card .bring { border-color: #e9d3a6; background: #e9d3a6; color: #2a1a0e; font-weight: 600; }
+
+/* ---------- Books of one's own ---------- */
+
+#import {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(660px, calc(100dvh - 32px));
+  margin: auto;
+  padding: 26px 26px 22px;
+  overflow: auto;
+  border: 0;
+  border-radius: 22px;
+  background: #f1e4cb;
+  color: #2a1a0e;
+  font: 15px/1.6 system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.6);
+  cursor: auto;
+  touch-action: auto;
+}
+
+#import::backdrop { background: rgb(11 6 3 / 0.55); }
+
+#import h2 {
+  margin-bottom: 8px;
+  font: 600 22px/1.35 "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", serif;
+}
+
+#import textarea {
+  display: block;
+  width: 100%;
+  height: 150px;
+  margin: 16px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid #b59f78;
+  border-radius: 12px;
+  background: #fbf4e4;
+  color: inherit;
+  font: 16px/1.55 system-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  resize: vertical;
+}
+
+#import textarea::placeholder { color: #7d6a4c; }
+#import :is(textarea, button):focus-visible { outline: 2px solid #7a4a1c; outline-offset: 2px; }
+
+#import ul { margin: 14px 0 0; padding: 0; list-style: none; }
+#import li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid #d5c19b; }
+#import li b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+#import li span { flex: none; color: #6a5434; font-size: 14px; }
+
+#import .verdict { color: #8c2413; }
+#import .verdict:not(:empty) { margin-top: 10px; }
+#import .lasting { margin-top: 14px; color: #6a5434; font-size: 14px; }
+
+/* Stays in reach however long the list. */
+#import .row {
+  position: sticky;
+  bottom: -22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px -26px -22px;
+  padding: 12px 26px 22px;
+  background: #f1e4cb;
+}
+
+#import button { border-color: #b59f78; background: none; color: inherit; }
+#import .shelve { border-color: #4a2412; background: #4a2412; color: #f8ecd4; font-weight: 600; }
+#import .shelve:disabled { opacity: 0.45; cursor: default; }
+#import .clear { margin-left: auto; border-color: transparent; color: #8c2413; }
+
+@media (prefers-reduced-motion: reduce) {
+  #curtain, #hint { transition: none; }
 }
 
 /* ---------- Plain page, when the room cannot be shown ---------- */
@@ -176,15 +247,14 @@ body:not(.loading) .hint { animation: hint 6s ease 1s; }
   touch-action: auto;
 }
 
-.flat::after, .flat #room, .flat #look, .flat .hint, .flat .right, .flat .folio { display: none; }
+.flat::after, .flat :is(#room, #look, #mine, #hint, #card) { display: none; }
 
-.flat main { position: static; overflow: visible; }
+.flat main { position: static; overflow: visible; pointer-events: auto; }
 
 .flat .print {
   position: static;
   /* Undo any placement on the 3D page. */
   transform: none !important;
-  visibility: visible !important;
   width: min(680px, 100%);
   height: auto;
   min-height: 100vh;
@@ -193,5 +263,23 @@ body:not(.loading) .hint { animation: hint 6s ease 1s; }
   background: #f2e7d0;
 }
 
-.flat .running, .flat .text { position: static; width: auto; }
-.flat .text { columns: auto; overflow: visible; }
+.flat .text {
+  position: static;
+  color: #2a241c;
+  font: 20px/1.62 Georgia, "Times New Roman", serif;
+  text-align: justify;
+  hyphens: auto;
+}
+
+.flat .text:lang(zh) {
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", STSong, SimSun, serif;
+  line-height: 1.8;
+}
+
+.flat h1, .flat h2 { margin: 1.1em 0 1.2em; font-weight: 400; line-height: 1.4; text-align: center; text-wrap: balance; }
+.flat h1 { font-size: 1.35em; }
+.flat h2 { font-size: 1.1em; }
+.flat .text p { text-indent: 1.4em; }
+.flat .text:lang(zh) p { text-indent: 2em; }
+.flat .text p.verse { margin-bottom: 1em; text-align: center; text-indent: 0; white-space: pre-line; }
+.flat .text p.hand { margin: 0.3em 0 1em 2em; color: #0f2f73; text-indent: 0; }

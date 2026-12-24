@@ -1,5 +1,19 @@
 # StillPage · Modular Foundation 01
 
+> **更新（2026-12-24）：** 图书馆的模块如下，依赖方向由 `scripts/check-boundaries.mjs` 强制。
+>
+> | 模块 | 职责 | 可依赖 |
+> | --- | --- | --- |
+> | `main.ts` | 组合根：把书、版面、面板和 3D 房间接起来 | 除 `notebooks` 外的全部 |
+> | `passages.ts` | 馆内藏书的文本与出处 | notebooks（类型） |
+> | `notebooks.ts` | 解析微信读书的各种导出，纯函数 | 无 |
+> | `desk.ts` | 每日一书、桌面上的书、自己的书及其本地存储 | notebooks, passages |
+> | `page.ts` | 排一个对开页；同一份版面既画到书页上，也铺成可选择的文字 | notebooks, passages（类型） |
+> | `panel.ts` | “放入我的书”面板 | desk, notebooks |
+> | `room/` | 3D 大厅、行走、取书；不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
+>
+> `tests/library.test.mjs` 覆盖除 `panel.ts` 与 `room/` 以外的部分。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
+>
 > **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/passages.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web`。Chrome 扩展已改为打包图书馆本身（`npm run build:extension`，输出到 `dist/extension`），下文关于实验台扩展入口的内容不再适用。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
 
 状态：Pre-R1。先搭牢边界，再实现功能。与 DESIGN.md 一致，首发不需要后端、运行时 AI 或完整 3D。此阶段实际提供可运行的视觉实验台和可验证的依赖边界，不创建空壳分页器、假数据库或伪完成的功能。

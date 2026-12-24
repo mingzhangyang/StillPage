@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PAGE } from './head';
-import { PAPER_Y } from './print';
 
 type Vec3 = [number, number, number];
+
+/** One page of an open book of ordinary size; other sizes are stretched from it. */
+export const PAGE = { width: 0.21, height: 0.3 };
+/** Height of the flat part of the page above the foot of the book. */
+export const PAPER_Y = 0.0245;
 
 /** A board whose texture keeps its real scale, with the grain along its length. */
 export function board(size: Vec3, at: Vec3, tile: number, grainAlongV = false): THREE.BufferGeometry {
@@ -70,8 +72,9 @@ function strip(points: Vec3[][], uvs: [number, number][][]): THREE.BufferGeometr
   return geometry;
 }
 
-export function openBook(leatherNormal: THREE.Texture): THREE.Group {
-  const book = new THREE.Group();
+/** The pages of an open book, left and right, and its ribbon. */
+export function openBook(): { left: THREE.Group; right: THREE.Group; ribbon: THREE.Mesh } {
+  const halves = [new THREE.Group(), new THREE.Group()];
 
   const fibre = canvasTexture(256, 256, (c) => {
     c.fillStyle = '#f7ecd4';
@@ -89,11 +92,13 @@ export function openBook(leatherNormal: THREE.Texture): THREE.Group {
     }
   });
   const paper = std({ map: fibre, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
-  const edge = std({ map: edges, roughness: 1, side: THREE.DoubleSide });
+  // The cut edges of the pages, seen against the light, are still paper.
+  const edge = std({ map: edges, roughness: 1, side: THREE.DoubleSide, emissive: '#8a7248', emissiveIntensity: 0.22 });
 
   const steps = 40;
   const front = PAGE.height / 2;
   for (const side of [-1, 1]) {
+    const half = halves[side < 0 ? 0 : 1];
     // Points bunch up near the spine, where the page curves most.
     const ts = Array.from({ length: steps + 1 }, (_, i) => Math.pow(i / steps, 1.7));
     const at = (t: number, y: number, z: number): Vec3 => [side * t * PAGE.width, y, z];
@@ -112,31 +117,26 @@ export function openBook(leatherNormal: THREE.Texture): THREE.Group {
       }),
     );
     top.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-    book.add(mesh(top, paper));
+    half.add(mesh(top, paper));
 
     for (const z of [-front, front]) {
       const face = strip(
         [ts.map((t) => at(t, COVER, z)), ts.map((t) => at(t, pageHeight(t), z))],
         [0, 0.22].map((v) => ts.map((t): [number, number] => [t, v])),
       );
-      book.add(mesh(face, edge));
+      half.add(mesh(face, edge));
     }
     const fore = strip(
       [COVER, pageHeight(1)].map((y) => [at(1, y, -front), at(1, y, front)]),
       [0, 0.22].map((v) => [[0, v], [1, v]]),
     );
-    book.add(mesh(fore, edge));
+    half.add(mesh(fore, edge));
   }
-
-  const leather = std({ color: '#3f150d', normalMap: leatherNormal, roughness: 0.55 });
-  const cover = board([PAGE.width * 2 + 0.014, COVER, PAGE.height + 0.012], [0, COVER / 2 + 0.0025, 0], 0.18);
-  book.add(mesh(cover, leather));
 
   const ribbon = mesh(new THREE.BoxGeometry(0.006, 0.0006, 0.06), std({ color: '#5c0f0e', roughness: 0.7 }));
   ribbon.position.set(0.004, 0.008, front + 0.026);
   ribbon.rotation.set(0.12, 0.12, 0);
-  book.add(ribbon);
-  return book;
+  return { left: halves[0], right: halves[1], ribbon };
 }
 
 /* ---------- Banker's lamp ---------- */
@@ -191,88 +191,24 @@ export function lamp(): THREE.Group {
 
 /* ---------- Bookcases ---------- */
 
-const ROW = 0.345;
-const ROWS = 8;
-const DEPTH = 0.29;
-const CASE_HEIGHT = ROW * ROWS + 0.12;
+/** Eight rows of shelves. The light in light.ts and scripts/light/bake.cpp knows these numbers too. */
+export const CASE = { row: 0.345, rows: 8, bay: 0.9, depth: 0.29, foot: 0.094, height: 2.88 };
 
-let seed = 11;
-/** Deterministic, so the library looks the same on every visit. */
-const random = () => {
-  seed = (seed * 16807) % 2147483647;
-  return seed / 2147483647;
-};
-
-export interface BookSlot {
-  matrix: THREE.Matrix4;
-  tint: THREE.Color;
-  design: number;
-}
-
-/** Bookcases standing on y = 0 along x, facing +z. */
-export function bookcase(width: number, bays: number, wood: THREE.Material, widths: number[], placeBook: (slot: BookSlot) => void): THREE.Mesh {
+/** The boards of a bookcase standing on y = 0 along x, facing +z. */
+export function bookcase(bays: number): THREE.BufferGeometry[] {
+  const { row, rows, bay, depth, height } = CASE;
   const parts: THREE.BufferGeometry[] = [];
-  const bay = width / bays;
+  const width = bays * bay;
   const t = 0.028;
-
   for (let i = 0; i <= bays; i++) {
     const x = -width / 2 + i * bay;
-    parts.push(board([t, CASE_HEIGHT, DEPTH], [x, CASE_HEIGHT / 2, 0], 1.1));
-    parts.push(board([0.06, CASE_HEIGHT, 0.014], [x, CASE_HEIGHT / 2, DEPTH / 2 + 0.007], 1.1));
+    parts.push(board([t, height, depth], [x, height / 2, 0], 1.1));
+    parts.push(board([0.06, height, 0.014], [x, height / 2, depth / 2 + 0.007], 1.1));
   }
-  for (let r = 0; r <= ROWS; r++) {
-    parts.push(board([width, t, DEPTH - 0.004], [0, 0.08 + r * ROW, 0], 1.1));
-  }
-  parts.push(board([width, 0.08, 0.02], [0, 0.04, DEPTH / 2], 1.1));
-  parts.push(board([width + 0.08, 0.09, DEPTH + 0.1], [0, CASE_HEIGHT + 0.045, 0.02], 1.1));
-  parts.push(board([width + 0.14, 0.03, DEPTH + 0.16], [0, CASE_HEIGHT + 0.1, 0.02], 1.1));
-  parts.push(board([width, CASE_HEIGHT, 0.01], [0, CASE_HEIGHT / 2, -DEPTH / 2], 1.1));
-
-  const tints = ['#ffffff', '#c9785a', '#7f9a78', '#7d8fae', '#d8b98a', '#a5524a', '#8c7a6a', '#5f7568', '#e6d3ac', '#9c6b4d'];
-  const upright = new THREE.Quaternion();
-  const tilt = new THREE.Vector3(0, 0, 1);
-
-  for (let r = 0; r < ROWS; r++) {
-    const y = 0.08 + r * ROW + t / 2;
-    for (let b = 0; b < bays; b++) {
-      let x = -width / 2 + b * bay + 0.034;
-      const end = x + bay - 0.068;
-      while (x < end) {
-        // Books come in runs that share a binding and a height.
-        const tint = new THREE.Color(tints[Math.floor(random() * tints.length)]);
-        tint.multiplyScalar(0.55 + random() * 0.45);
-        const tall = 0.8 + random() * 0.42;
-        const thick = 0.85 + random() * 0.6;
-        const run = 2 + Math.floor(random() * 9);
-        for (let i = 0; i < run; i++) {
-          const design = Math.floor(random() * widths.length);
-          const w = widths[design] * thick;
-          if (x + w > end) {
-            x = end;
-            break;
-          }
-          const leaning = i === run - 1 && random() < 0.25;
-          const angle = leaning ? 0.1 + random() * 0.08 : 0;
-          const reach = angle ? Math.sin(angle) * 0.237 * tall : 0;
-          if (x + w + reach > end) {
-            x = end;
-            break;
-          }
-          upright.setFromAxisAngle(tilt, angle);
-          placeBook({
-            matrix: new THREE.Matrix4().compose(
-              new THREE.Vector3(x + w / 2 + reach, y, 0.085 - random() * 0.012),
-              upright,
-              new THREE.Vector3(thick, tall, 1),
-            ),
-            tint: tint.clone().multiplyScalar(0.92 + random() * 0.16),
-            design,
-          });
-          x += w + reach * 1.05 + 0.0006;
-        }
-        if (random() < 0.12) x += 0.05 + random() * 0.09;
-      }
-    }
-  }
-  return mesh(mergeGeometries(parts), wood);
+  for (let r = 0; r <= rows; r++) parts.push(board([width, t, depth - 0.004], [0, 0.08 + r * row, 0], 1.1));
+  parts.push(board([width, 0.08, 0.02], [0, 0.04, depth / 2], 1.1));
+  parts.push(board([width + 0.08, 0.09, depth + 0.1], [0, height + 0.045, 0.02], 1.1));
+  parts.push(board([width + 0.14, 0.03, depth + 0.16], [0, height + 0.1, 0.02], 1.1));
+  parts.push(board([width, height, 0.01], [0, height / 2, -depth / 2], 1.1));
+  return parts;
 }

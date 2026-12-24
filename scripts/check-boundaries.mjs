@@ -3,8 +3,10 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const allowed = {
-  // The reading room: src/main.ts composes the text and the 3D scene.
-  main: ['passages', 'room'], passages: ['passages'], room: ['room'],
+  // The reading room: src/main.ts brings the books, their pages and the 3D scene together.
+  main: ['desk', 'page', 'panel', 'passages', 'room'],
+  notebooks: [], passages: ['notebooks'], desk: ['notebooks', 'passages'],
+  page: ['notebooks', 'passages'], panel: ['desk', 'notebooks'], room: ['room'],
   // The design atelier.
   platform: ['platform', 'app'],
   app: ['app', 'reader', 'scenes', 'design'],
