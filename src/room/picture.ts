@@ -1,26 +1,26 @@
 import * as THREE from 'three';
-import { GLSL3 } from 'three';
-import { AIR, type Air } from './air';
+import { paint, sheet } from './sheet';
 
 /*
- * From the woods to the screen. The scene is drawn into a picture of its own; then the air is
- * put into it, lit wherever the sun finds a way between the crowns; corners are darkened,
- * lights get their glow, and the eye gets used to the brightness of the hour.
+ * From a place out of doors to the screen. The scene is drawn into a picture of its own; then the
+ * air is put into it, with whatever hangs in it and is lit there; corners are darkened, lights get
+ * their glow, and the eye gets used to the brightness of the hour.
  */
-const FULL = 'out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const triangle = new THREE.BufferGeometry();
-triangle.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-
-export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Scene, camera: THREE.PerspectiveCamera) {
-  const eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const sheet = (options: THREE.ShaderMaterialParameters) => {
-    const material = new THREE.ShaderMaterial({ glslVersion: GLSL3, vertexShader: FULL, depthTest: false, depthWrite: false, toneMapped: false, ...options });
-    const mesh = new THREE.Mesh(triangle, material);
-    mesh.frustumCulled = false;
-    const scene = new THREE.Scene();
-    scene.add(mesh);
-    return { scene, material, uniforms: material.uniforms };
-  };
+export interface Veil {
+  uniforms: Record<string, THREE.IUniform>;
+  /** GLSL for `vec4 veil(vec3 d, float end, float g)`: the light that comes from between the eye (`eyeAt`) and what is `end` metres off
+   * in the direction `d`, and how much gets through from beyond. `g` is a different number between 0 and 1 for each dot. */
+  code: string;
+  /** Called before the air is drawn, when all the rest is. */
+  ready?: () => void;
+  /** Over how many dots the grain left by `g` is spread to each side. */
+  spread: number;
+  /** Those further away count for less. */
+  crisp?: boolean;
+  /** Things stand dark before something bright, or bright before something dark: smooth the steps along their edges. */
+  edges?: boolean;
+}
+export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.PerspectiveCamera, veil: Veil) {
   const half16 = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false };
   const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -28,20 +28,17 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
   const LEVELS = 5;
   const glow = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(2, 2, half16));
 
-  const lens = { depth: { value: main.depthTexture }, inverse: { value: new THREE.Matrix4() }, eyeAt: { value: new THREE.Vector3() }, near: { value: 0.05 }, far: { value: 400 }, size: { value: new THREE.Vector2() }, tall: { value: 1 } };
+  const lens = { depth: { value: main.depthTexture }, seen: { value: main.texture }, inverse: { value: new THREE.Matrix4() }, eyeAt: { value: new THREE.Vector3() }, near: { value: 0.05 }, far: { value: 400 }, size: { value: new THREE.Vector2() }, tall: { value: 1 } };
   const LENS = /* glsl */`
-    uniform highp sampler2D depth; uniform mat4 inverse; uniform vec3 eyeAt; uniform float near, far, tall; uniform vec2 size;
-    float away(float z) { return near * far / (far - z * (far - near)); }
+    uniform highp sampler2D depth; uniform sampler2D seen; uniform mat4 inverse; uniform vec3 eyeAt; uniform float near, far, tall; uniform vec2 size;
+    // What is painted on the sky says in its alpha how far off it is, in times of what the eye can reach.
+    float away(ivec2 at) { float z = texelFetch(depth, at, 0).r; return z < 0.99999 ? near * far / (far - z * (far - near)) : far * max(texelFetch(seen, at, 0).a, 1.0); }
     vec3 placeOf(vec2 uv, float z) { vec4 p = inverse * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
   const haze = sheet({
-    uniforms: { ...air.now, ...lens }, defines: { STEPS: 14 },
+    uniforms: { ...veil.uniforms, ...lens },
     fragmentShader: /* glsl */`
       in vec2 vUv; layout(location = 0) out vec4 light; layout(location = 1) out vec4 corner;
-      ${AIR}${LENS}
-      float hash(vec3 q) { q = fract(q * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float soft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-          mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      ${LENS}${veil.code}
       void main() {
         // The middle of one of the four dots this one stands for.
         ivec2 dot0 = min(ivec2(gl_FragCoord.xy) * 2, ivec2(size) - 1);
@@ -49,32 +46,8 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
         float z = texelFetch(depth, dot0, 0).r;
         vec3 p = placeOf(uv, z), d = p - eyeAt;
         float span = length(d); d /= span;
-        float end = min(span, 95.0);
-        float g = dither(gl_FragCoord.xy);
-        // How the haze throws light on: mostly ahead.
-        float c = dot(d, sunWay);
-        float phase = 0.17 / pow(1.27 - c, 1.5) + 0.08;
-        vec3 sum = vec3(0.0); float left = 1.0, before = 0.0;
-        for (int i = 0; i < STEPS; i++) {
-          float t = (float(i) + g) / float(STEPS); t = end * t * t * 0.75 + end * t * 0.25;
-          float next = (float(i) + 1.0) / float(STEPS); next = end * next * next * 0.75 + end * next * 0.25;
-          vec3 q = eyeAt + d * t;
-          float drift = soft(vec3(q.x * 0.16 + clock * 0.035, q.y * 0.4, q.z * 0.16 - clock * 0.02));
-          float thick = 0.0026 * haze * exp(-max(q.y, 0.0) * 0.045) + 0.0095 * mist * exp(-max(q.y + 0.7, 0.0) / 1.15) * smoothstep(0.2, 0.85, drift);
-          vec3 w = inMap(wideAt, q).xyz; w.z -= 0.0015;
-          float lit = inside(w.xy, 0.01) > 0.0 ? texture(wideShade, w) : 0.5;
-          float open = openTo(q);
-          vec3 l = sunLight * lit * phase + mix(rimLight, skyLight, 0.5) * (0.06 + 0.34 * open);
-          float pass = exp(-thick * (next - before));
-          sum += l * left * (1.0 - pass);
-          left *= pass; before = next;
-        }
-        // Lamps glow in it, however far apart the steps are.
-        for (int i = 0; i < ${2}; i++) {
-          vec3 o = lampAt[i].xyz - eyeAt; float b = dot(o, d), h = sqrt(max(dot(o, o) - b * b, 0.0)) + 0.06;
-          sum += lampLight[i] * vec3(1.0, 0.72, 0.7) * (0.005 * haze + 0.006 * mist) * (atan((end - b) / h) + atan(b / h)) / h * 0.5;
-        }
-        light = vec4(sum, left);
+        float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        light = veil(d, z < 0.99999 ? span : far * max(texelFetch(seen, dot0, 0).a, 1.0), g);
         /* Corners: how much of what is round a point stands above it. */
         float hollow = 0.0;
         if (z < 0.99999 && span < 45.0) {
@@ -108,12 +81,12 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       uniform sampler2D light, corner; ${LENS}
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy), most = textureSize(light, 0) - 1;
-        float here = away(texelFetch(depth, min(at * 2, ivec2(size) - 1), 0).r);
+        float here = away(min(at * 2, ivec2(size) - 1));
         vec4 l = vec4(0.0); float c = 0.0, sum = 0.0;
-        for (int y = -2; y < 3; y++) for (int x = -2; x < 3; x++) {
+        for (int y = -${veil.spread}; y <= ${veil.spread}; y++) for (int x = -${veil.spread}; x <= ${veil.spread}; x++) {
           ivec2 q = clamp(at + ivec2(x, y), ivec2(0), most);
-          float d = away(texelFetch(depth, min(q * 2, ivec2(size) - 1), 0).r);
-          float w = exp(-abs(d - here) / (0.03 * here + 0.02)) + 1e-4;
+          float d = away(min(q * 2, ivec2(size) - 1));
+          float w = exp(-abs(d - here) / (0.03 * here + 0.02)${veil.crisp ? ' - 0.55 * float(x * x + y * y)' : ''}) + 1e-4;
           l += texelFetch(light, q, 0) * w; c += texelFetch(corner, q, 0).r * w; sum += w;
         }
         lightOut = l / sum; cornerOut = vec4(c / sum);
@@ -137,10 +110,10 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       }`,
   });
   const last = sheet({
-    uniforms: { ...lens, drawn: { value: main.texture }, light: { value: mist[1].textures[0] }, corner: { value: mist[1].textures[1] }, glow: { value: glow[0].texture }, exposure: { value: 1 }, close: { value: 0 } },
+    uniforms: { ...lens, light: { value: mist[1].textures[0] }, corner: { value: mist[1].textures[1] }, glow: { value: glow[0].texture }, exposure: { value: 1 }, close: { value: 0 } },
     fragmentShader: /* glsl */`
       in vec2 vUv; out vec4 colour;
-      uniform sampler2D drawn, light, corner, glow; uniform float exposure, close; ${LENS}
+      uniform sampler2D light, corner, glow; uniform float exposure, close; ${LENS}
       // AgX, after Troy Sobotka, in the fit by Benjamin Wrensch; with a little more bite.
       vec3 tone(vec3 c) {
         const mat3 into = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
@@ -154,14 +127,14 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
-        vec3 c = texelFetch(drawn, at, 0).rgb;
-        float here = away(texelFetch(depth, at, 0).r);
+        vec3 c = texelFetch(seen, at, 0).rgb;
+        float here = away(at);
         // Take the air from those of the four dots around that are as far away.
         vec2 p = gl_FragCoord.xy * 0.5 - 0.5; ivec2 b = ivec2(floor(p)), most = textureSize(light, 0) - 1; vec2 f = fract(p);
         vec4 l = vec4(0.0); float k = 0.0, sum = 0.0;
         for (int i = 0; i < 4; i++) {
           ivec2 o = ivec2(i & 1, i >> 1), q = clamp(b + o, ivec2(0), most);
-          float d = away(texelFetch(depth, min(q * 2, ivec2(size) - 1), 0).r);
+          float d = away(min(q * 2, ivec2(size) - 1));
           float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y) + 0.001;
           w *= exp(-abs(d - here) / (0.04 * here + 0.02)) + 1e-4;
           l += texelFetch(light, q, 0) * w; k += texelFetch(corner, q, 0).r * w; sum += w;
@@ -179,17 +152,36 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       }`,
   });
   last.scene.matrixAutoUpdate = false;
+  // After Timothy Lottes: along an edge, take the colour from between the dots.
+  const done = veil.edges ? new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }) : null;
+  const along = done && sheet({
+    uniforms: { from: { value: done.texture }, close: last.uniforms.close },
+    fragmentShader: /* glsl */`
+      in vec2 vUv; out vec4 colour; uniform sampler2D from; uniform float close;
+      float bright(vec2 p) { return dot(textureLod(from, p, 0.0).rgb, vec3(0.299, 0.587, 0.114)); }
+      void main() {
+        vec2 one = 1.0 / vec2(textureSize(from, 0)); vec3 m = textureLod(from, vUv, 0.0).rgb;
+        float a = bright(vUv + vec2(-0.5, 0.5) * one * 2.0), b = bright(vUv + one), c = bright(vUv - one), d = bright(vUv + vec2(1.0, -1.0) * one), l = dot(m, vec3(0.299, 0.587, 0.114));
+        float low = min(l, min(min(a, b), min(c, d))), high = max(l, max(max(a, b), max(c, d)));
+        colour = vec4(m, 1.0);
+        // But not the letters on a page.
+        if (close > 0.5 || high - low < max(0.045, high * 0.11)) return;
+        vec2 way = vec2((c + d) - (a + b), (a + c) - (b + d));
+        way = clamp(way / (min(abs(way.x), abs(way.y)) + max((a + b + c + d) * 0.03, 0.008)), -8.0, 8.0) * one;
+        vec3 near0 = 0.5 * (textureLod(from, vUv - way / 6.0, 0.0).rgb + textureLod(from, vUv + way / 6.0, 0.0).rgb);
+        vec3 wide = near0 * 0.5 + 0.25 * (textureLod(from, vUv - way * 0.5, 0.0).rgb + textureLod(from, vUv + way * 0.5, 0.0).rgb);
+        float w = dot(wide, vec3(0.299, 0.587, 0.114));
+        colour = vec4(w < low || w > high ? near0 : wide, 1.0);
+      }`,
+  });
+  if (along) along.scene.matrixAutoUpdate = false;
 
   const size = new THREE.Vector2(), old = new THREE.Vector2();
-  const draw = (what: { scene: THREE.Scene }, to: THREE.WebGLRenderTarget, clear = true) => {
-    renderer.setRenderTarget(to);
-    renderer.autoClear = clear;
-    renderer.render(what.scene, eye);
-  };
+  const draw = (what: Parameters<typeof paint>[1], to: THREE.WebGLRenderTarget, clear = true) => paint(renderer, what, to, { clear });
   return {
     /** What is left to be drawn on the screen. */
-    scene: last.scene,
-    /** The woods as they are without air and glow, for whoever has to look at them again. */
+    scene: along ? along.scene : last.scene,
+    /** The scene as it is without air and glow, for whoever has to look at them again. */
     main,
     /** `close`: from 0 to 1, whether there is nothing to be seen but a page. */
     take(exposure: number, close: number): void {
@@ -197,6 +189,7 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       if (!size.equals(old)) {
         old.copy(size);
         main.setSize(size.x, size.y);
+        done?.setSize(size.x, size.y);
         const [w, h] = [Math.ceil(size.x / 2), Math.ceil(size.y / 2)];
         for (const t of mist) t.setSize(w, h);
         glow.forEach((t, i) => t.setSize(Math.max(1, w >> i), Math.max(1, h >> i)));
@@ -206,7 +199,7 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       renderer.setRenderTarget(main);
       renderer.autoClear = true;
       renderer.render(world, camera);
-      air.bind();
+      veil.ready?.();
       lens.inverse.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
       lens.eyeAt.value.copy(camera.position);
       lens.near.value = camera.near;
@@ -229,9 +222,10 @@ export function picture(renderer: THREE.WebGLRenderer, air: Air, world: THREE.Sc
       }
       last.uniforms.exposure.value = exposure;
       last.uniforms.close.value = close;
+      if (done) draw(last, done);
       renderer.setRenderTarget(target);
       renderer.autoClear = autoClear;
     },
-    parts: [haze, smooth, down, up, last],
+    parts: [haze, smooth, down, up, last, ...(along ? [along] : [])],
   };
 }

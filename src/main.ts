@@ -21,7 +21,7 @@ function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
 
 /* ---------- Which book, and where it lies open ---------- */
 
-/** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore`, `?s=woods` or `?s=hall` says where. */
+/** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore`, `?s=woods`, `?s=summit` or `?s=hall` says where. */
 const asked = new URLSearchParams(location.search);
 /** Excerpts had addresses before the library had whole books. */
 const FORMER: Record<string, string> = { 'xue-er': 'lun-yu', 'wei-zheng': 'lun-yu' };
@@ -140,7 +140,7 @@ async function letter(): Promise<Letter | null> {
   return null;
 }
 
-/* ---------- The library, the beach and the woods ---------- */
+/* ---------- The library, the beach, the woods and the summit ---------- */
 
 copyWhole(text);
 
@@ -158,7 +158,10 @@ const host: Host = {
   elsewhere: byId<HTMLButtonElement>('elsewhere'),
   light,
   touch: (what) => touched[what](),
-  heard: (what) => player.hear(what),
+  heard(what) {
+    player.hear(what);
+    if (what === 'bell' && !(ambience.on && ambience.sounds.includes('pages'))) room.say(ambience.on ? '在“光线与声音”里选上翻书声，就能听见钟声' : '按 M 打开声音，听钟声从山间传回来', 3200);
+  },
   waves: (all) => player.waves(all),
   letter,
   follow({ id }) { if (washedUp?.id === id) places.set(id, washedUp.passage); },
@@ -202,10 +205,10 @@ const host: Host = {
   },
 };
 
-const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore'), woods: () => import('./woods') };
+const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore'), woods: () => import('./woods'), summit: () => import('./summit') };
 /** From one place to the next, and round again. */
-const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['woods', '去林中小屋'], woods: ['hall', '回图书馆'] };
-const LAMP: Record<Where, string> = { hall: '台灯', shore: '提灯', woods: '马灯' };
+const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['woods', '去林中小屋'], woods: ['summit', '去山顶云海'], summit: ['hall', '回图书馆'] };
+const LAMP: Record<Where, string> = { hall: '台灯', shore: '提灯', woods: '马灯', summit: '风灯' };
 let room: Room;
 
 /** Show the plain page: without WebGL, or if the room fails to load, it is still there to read. */
@@ -236,7 +239,7 @@ async function enter(where: Where): Promise<void> {
   }
 }
 
-/** Get up from the desk and go to the sea, or into the woods, with the book open at the same page. */
+/** Get up from the desk and go to the sea, into the woods or up a mountain, with the book open at the same page. */
 async function goElsewhere(): Promise<void> {
   if (!room.free) return;
   document.body.classList.add('leaving');
