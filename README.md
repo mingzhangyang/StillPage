@@ -76,7 +76,7 @@ The works are in the public domain. The texts come from Project Gutenberg and Ch
 
 ## Artwork / 素材
 
-The armchairs, clock, vase, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted. The hall, desk, bookcases, books, lamps and open book are built in code under `src/room/`.
+The armchairs, clock, vase, wood, floor, leather and window view in `public/room/` come from [Poly Haven](https://polyhaven.com) (CC0), reduced in size and colour-adjusted; `scripts/grain.py` makes the relief of the desk's grain. The hall, desk, bookcases, books, lamps and open book are built in code under `src/room/`.
 
 `public/room/light*` holds the light of the hall, traced ahead of time. After changing the hall or its lamps, make the same change in `scripts/light/bake.cpp` and run `sh scripts/light/bake.sh`; it needs g++ and Python with numpy and Pillow, and takes a few minutes.
 

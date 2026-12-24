@@ -56,7 +56,8 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
   const { lit } = light;
   const plain = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   const std = (o: THREE.MeshStandardMaterialParameters) => lit(plain(o));
-  const deskWood = std({ map: deskMap, normalMap: deskNormal, roughnessMap: deskRough, color: '#e8dccf' });
+  // The relief of its grain is stored six times too steep, and only across: see scripts/grain.py.
+  const deskWood = std({ map: deskMap, normalMap: deskNormal, normalScale: new THREE.Vector2(1 / 6, 0), roughnessMap: deskRough, color: '#e8dccf' });
   const darkWood = std({ map: wood, normalMap: woodNormal, roughness: 0.5, color: '#b3a08d' });
   lit(brass);
 
