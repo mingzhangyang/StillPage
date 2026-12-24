@@ -13,6 +13,9 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* What there is only in one of the places. */
+body[data-place="shore"] [data-at="hall"], body:not([data-place="shore"]) [data-at="shore"] { display: none !important; }
+
 body.pointing { cursor: pointer; }
 body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
 
@@ -34,6 +37,12 @@ body::after {
   pointer-events: none;
   background: radial-gradient(ellipse 78% 82% at 50% 50%, transparent 55%, rgb(8 4 1 / 0.5));
 }
+
+/* By the sea the light is as it should be, and the air is clear. */
+[data-place="shore"] #room { filter: none; }
+[data-place="shore"]::after { background: radial-gradient(ellipse 92% 96% at 50% 46%, transparent 62%, rgb(6 14 24 / 0.26)); }
+[data-place="shore"] #curtain { background: #0d161d; }
+html:has([data-place="shore"]) { background: #1b2a33; }
 
 /* Keeps the off-screen part of the spread from widening the page on phones. */
 main { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
@@ -170,6 +179,14 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 #card button { background: none; }
 #card .bring { border-color: #e9d3a6; background: #e9d3a6; color: #2a1a0e; font-weight: 600; }
 
+/* A message in a bottle. */
+#card.letter { max-width: min(430px, calc(100vw - 32px)); padding: 24px 28px 20px; gap: 10px; border-radius: 4px; background: #efe0bf linear-gradient(100deg, rgb(120 84 40 / 0.16), transparent 16% 84%, rgb(120 84 40 / 0.2)); color: #33220f; box-shadow: 0 18px 60px rgb(0 0 0 / 0.45); }
+#card.letter b { font: 400 20px/1.75 Georgia, "Songti SC", "Noto Serif SC", "Noto Serif CJK SC", serif; text-align: start; white-space: pre-line; }
+#card.letter:lang(en) b { font-size: 18px; line-height: 1.6; }
+#card.letter span { justify-self: end; font-size: 14px; }
+#card.letter button { border-color: #a58a5c; color: inherit; }
+#card.letter .bring { border-color: #4a2412; background: #4a2412; color: #f8ecd4; }
+
 /* A button for every book; the keyboard shows one at a time. */
 #shelf button {
   position: fixed;
@@ -188,7 +205,7 @@ button:focus-visible { outline: 2px solid #f3d9a4; outline-offset: 3px; }
 #shelf b { font-size: 17px; font-weight: 600; }
 #shelf span { font-size: 14px; opacity: 0.8; }
 /* Clear of the buttons in the corner. */
-@media (max-width: 640px) { #shelf button { bottom: 194px; } }
+@media (max-width: 640px) { #shelf button { bottom: 248px; } }
 
 /* ---------- Panels ---------- */
 

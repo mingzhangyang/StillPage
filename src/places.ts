@@ -82,3 +82,41 @@ export async function read(book: Book, page: number): Promise<Place> {
   if (!answer.ok) throw new Error(`${book.id}.${part}: ${answer.status}`);
   return { ...begin(await answer.text(), at, book.lang), page };
 }
+
+/** Words that end in a stop without ending a sentence. */
+const SHORT = /(?:^|\s)[(“‘]*(?:Mr|Mrs|Ms|Dr|St|Esq|Messrs|Rev|Capt|Col|Prof|No|Nos|vol|p|pp|c|cf|i\.e|e\.g|viz|[A-Z])\.[”’)]*\s*$/;
+
+/** Some lines from two pages that can stand by themselves; `luck`, from 0 to 1, says which. */
+export function quote({ lines, continued }: Pick<Place, 'lines' | 'continued'>, lang: Book['lang'], luck: number): string | null {
+  const [least, most] = lang === 'en' ? [45, 190] : [12, 56];
+  const found: string[] = [];
+  let seen = 0;
+  lines.forEach((line, n) => {
+    if (seen > SPAN[lang] * 0.7) return;
+    seen += line.length;
+    if (/^[#@]/.test(line)) return;
+    if (line.startsWith('> ')) {
+      const verses = line.slice(2).replace(/_/g, '').split('|').map((v) => v.trim());
+      for (let i = 0; i + 1 < verses.length; i += 2) found.push(`${verses[i]}\n${verses[i + 1]}`);
+      return;
+    }
+    const parts = line.replace(/_/g, '').match(lang === 'en' ? /.+?(?:[.!?]+[”’)]*(?=\s|$)|$)\s*/g : /.+?(?:[。！？]+[”’」』）]*|$)/g) ?? [];
+    const sentences: string[] = [];
+    for (const part of parts) {
+      if (sentences.length && SHORT.test(sentences.at(-1)!)) sentences.push(sentences.pop()! + part);
+      else sentences.push(part);
+    }
+    if (!n && continued) sentences.shift();
+    sentences.forEach((first, i) => {
+      let words = first;
+      while (words.length < least && ++i < sentences.length) words += sentences[i];
+      found.push(words.trim());
+    });
+  });
+  const whole = found.filter((words) => {
+    const count = (c: string) => words.split(c).length;
+    return words.length >= Math.min(least, 10) && words.length <= most && count('“') === count('”') && count('「') === count('」') && count('（') === count('）') && count('(') === count(')')
+      && /^[“‘「『（(]*[\p{Lu}\p{Lo}]/u.test(words) && /[\p{Lo}。！？.!?”’」』;；：:,，—-]$/u.test(words);
+  });
+  return whole[Math.min(Math.floor(luck * whole.length), whole.length - 1)] ?? null;
+}

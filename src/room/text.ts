@@ -1,6 +1,6 @@
 import { Matrix4, type PerspectiveCamera, Vector4 } from 'three';
 
-/** Both pages of an open book lying on the desk: how big, and how high above the desk top. */
+/** Both pages of an open book: how big, and how high above what it lies on. */
 export interface Sheet { width: number; height: number; y: number }
 
 const matrix = new Matrix4();
@@ -9,10 +9,10 @@ const centre = new Vector4();
 
 /**
  * Lay the HTML text on the rendered pages, through the same camera.
- * `size`: CSS pixels of the element; `width` and `height`: of the view.
+ * `size`: CSS pixels of the element; `width` and `height`: of the view; `rest`: where the book lies.
  */
-export function placeText(el: HTMLElement, size: { width: number; height: number }, sheet: Sheet, camera: PerspectiveCamera, width: number, height: number): void {
-  // Element x runs right across the desk; element y runs towards the reader.
+export function placeText(el: HTMLElement, size: { width: number; height: number }, sheet: Sheet, camera: PerspectiveCamera, width: number, height: number, rest: Matrix4): void {
+  // Element x runs right across the pages; element y runs towards the reader.
   model.set(
     sheet.width / size.width, 0, 0, -sheet.width / 2,
     0, 0, 1, sheet.y,
@@ -23,6 +23,7 @@ export function placeText(el: HTMLElement, size: { width: number; height: number
     .set(width / 2, 0, 0, width / 2, 0, -height / 2, 0, height / 2, 0, 0, 0, 0, 0, 0, 0, 1)
     .multiply(camera.projectionMatrix)
     .multiply(camera.matrixWorldInverse)
+    .multiply(rest)
     .multiply(model);
   const { w } = centre.set(size.width / 2, size.height / 2, 0, 1).applyMatrix4(matrix);
   if (w <= 0.05) return;

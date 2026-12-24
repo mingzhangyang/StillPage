@@ -1,7 +1,7 @@
 import { type Desk, ownId, SHELF } from './desk';
 import { type Notebook, readFile, readNotes, type Source } from './notebooks';
 
-interface Room { readonly free: boolean; restock: (read: boolean) => Promise<void>; say: (text: string, ms?: number) => void }
+interface Room { readonly free: boolean; restock: (read: boolean) => Promise<void>; say: (text: string, ms?: number) => void; /** What the shelf for the reader's own books is called from here. */ readonly shelf: string }
 
 const PASTED = '粘贴的内容';
 
@@ -87,7 +87,7 @@ export function setUpPanel(panel: HTMLDialogElement, button: HTMLButtonElement, 
     await room.restock(best.marks.length > 0);
     if (left) room.say(`书格最多放 ${SHELF} 本，有 ${left} 本没有放下`, 7000);
     else if (desk.lasting && !saved) room.say('书已放好，但内容太多，浏览器没能保存，刷新后需要重新放入', 7000);
-    else room.say(best.marks.length ? `${n} 本书已放到右手边第一排书架，划线和想法抄在这本笔记本里` : `${n} 本书已放到右手边第一排书架的“我的书”`, 8000);
+    else room.say(best.marks.length ? `${n} 本书已放到${room.shelf}，划线和想法抄在这本笔记本里` : `${n} 本书已放到${room.shelf}的“我的书”`, 8000);
   });
   clear.addEventListener('click', async () => {
     if (!clear.dataset.sure) {
