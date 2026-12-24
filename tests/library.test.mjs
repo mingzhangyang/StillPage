@@ -1,0 +1,349 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { createServer } from 'vite';
+
+let vite, notebooks, library, lengths, places, desk, page;
+/** The parts of every book. */
+const texts = {};
+before(async () => {
+  vite = await createServer({
+    configFile: false, appType: 'custom', logLevel: 'error',
+    server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
+  });
+  const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
+  [notebooks, { library }, { lengths }, places, desk, page] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page'].map(load));
+  for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
+});
+after(() => vite.close());
+
+const read = (...texts) => notebooks.readNotes(texts.map((t, i) => ({ name: `${i}.txt`, text: typeof t === 'string' ? t : JSON.stringify(t) })));
+const brief = book => [book.book, book.author, ...book.marks.map(m => [m.chapter, m.text, m.note].join('|'))];
+
+/* ---------- 微信读书 ---------- */
+
+const EXPORT = `《菜根谭》
+洪应明
+4个笔记
+
+修身
+
+◆ 宠辱不惊，闲看庭前花开花落。
+
+◆ 2024/03/09发表想法
+常常想起这一句。
+原文：宠辱不惊，闲看庭前花开花落。
+
+应酬
+
+◆ 路径窄处，留一步与人行。
+
+◆ 路径窄处，留一步与人行。
+-- 来自微信读书
+`;
+
+test('an export of the app becomes a book, each thought beside its line', () => {
+  const { books, lost } = read(EXPORT);
+  assert.deepEqual(lost, []);
+  assert.deepEqual(books.map(brief), [['菜根谭', '洪应明',
+    '修身|宠辱不惊，闲看庭前花开花落。|常常想起这一句。',
+    '应酬|路径窄处，留一步与人行。|']]);
+});
+
+test('several exports in one text stay apart, and the same book twice is one', () => {
+  const other = EXPORT.replace('菜根谭', '围炉夜话').replace('洪应明', '王永彬');
+  assert.deepEqual(read(`${EXPORT}\n${other}`, EXPORT).books.map(b => [b.book, b.marks.length]), [['菜根谭', 2], ['围炉夜话', 2]]);
+});
+
+test('a list of titles is enough for books without highlights', () => {
+  const { books } = read('《边城》 沈从文\n1.《瓦尔登湖》\n');
+  assert.deepEqual(books.map(brief), [['边城', '沈从文'], ['瓦尔登湖', '']]);
+});
+
+const bookmarks = {
+  updated: [
+    { bookId: '1', chapterUid: 12, markText: '同一句话', range: '200-220' },
+    { bookId: '1', chapterUid: 12, markText: '后面的话', range: '300-320' },
+    { bookId: '1', chapterUid: 11, markText: '同一句话', range: '100-120' },
+  ],
+  chapters: [{ bookId: '1', chapterUid: 11, chapterIdx: 2, title: '第一章' }, { bookId: '1', chapterUid: 12, chapterIdx: 3, title: '第二章' }],
+};
+const reviews = { reviews: [{ review: { bookId: '1', abstract: '同一句话', chapterUid: 12, content: '想法', createTime: 1700000000 } }] };
+const shelf = { books: [
+  { bookId: '1', title: '一本书', author: '作者', secret: 0, readUpdateTime: 3 },
+  { bookId: '7', title: '私密的书', author: '乙', secret: 1, readUpdateTime: 10 },
+] };
+
+test('saved answers of the WeRead interface are put together, private books left out', () => {
+  const expected = ['一本书', '作者', '第一章|同一句话|', '第二章|同一句话|想法', '第二章|后面的话|'];
+  assert.deepEqual(read(bookmarks, reviews, shelf).books.map(brief), [expected]);
+  assert.deepEqual(read([bookmarks, reviews, shelf]).books.map(brief), [expected]);
+});
+
+test('whatever holds no book is named, not guessed at', () => {
+  const { books, lost } = read('随便一段话', '{"a":1}', '[1,2', '');
+  assert.deepEqual(books, []);
+  assert.deepEqual(lost.sort(), ['0.txt', '1.txt', '2.txt', '3.txt']);
+});
+
+/* ---------- The library ---------- */
+
+test('every book is there in full, and says where it comes from', async () => {
+  assert.equal(new Set(library.map(b => b.id)).size, library.length);
+  assert.deepEqual(Object.keys(lengths).sort(), library.map(b => b.id).sort());
+  assert.deepEqual((await readdir(new URL('../public/books', import.meta.url))).filter(f => f !== 'README.txt').sort(), library.flatMap(b => lengths[b.id].map((_, i) => `${b.id}.${i}.txt`)).sort());
+  for (const b of library) {
+    assert.ok(b.book && b.author, b.id);
+    assert.match(b.id, /^[a-z-]+$/);
+    assert.match(b.cloth, /^#[\da-f]{6}$/, b.id);
+    assert.match(b.source, /^https:\/\//, b.id);
+    assert.deepEqual(texts[b.id].map(t => t.length), lengths[b.id], b.id);
+    for (const [i, text] of texts[b.id].entries()) {
+      const where = `${b.id}.${i}`;
+      assert.ok(Buffer.byteLength(text) < 80_000, `${where} is slow to load`);
+      assert.match(text, i ? /^#~? \S/ : /^# \S/, where);
+      assert.ok(text.endsWith('\n') && !/\n\n|\r|\ufffd|<|\{\{|\[\[/.test(text), where);
+      for (const line of text.trimEnd().split('\n')) {
+        assert.match(line, /^(#~? |## |@ |> )?[^\s#@>~]/, where);
+        assert.equal(line.split('_').length % 2, 1, `${where}: italics never end: ${line.slice(0, 80)}`);
+      }
+      assert.equal(/[A-Za-z]{4}/.test(text), b.lang === 'en', where);
+    }
+  }
+});
+
+test('the lines everybody knows are in their books', () => {
+  const known = {
+    'lun-yu': ['学而时习之', '吾十有五而志于学', '不知命，无以为君子也'], 'yi-jing': ['天行健'], 'dao-de-jing': ['上善若水', '信言不美'],
+    'zhuang-zi': ['水击三千里', '吾生也有涯'], 'meng-zi': ['何必曰利', '生于忧患'], 'da-xue': ['在明明德'], 'zhong-yong': ['天命之谓性'],
+    'shi-jing': ['窈窕淑女', '蒹葭苍苍'], 'sun-zi': ['知彼知己', '兵者，诡道也'], 'zhan-guo-ce': ['父母之爱子，则为之计深远', '图穷而匕首见'],
+    'huai-nan-zi': ['福之为祸，祸之为福', '往古之时，四极废'], 'chuan-xi-lu': ['知是行之始', '此花不在你的心外'], 'shi-shuo': ['何可一日无此君'],
+    'tang-shi': ['床前明月光', '国破山河在', '同是天涯沦落人'], 'gu-wen': ['惟江上之清风', '先天下之忧而忧'], dongpo: ['但少闲人如吾两人'], 'tao-an': ['湖中人鸟声俱绝'],
+    'fu-sheng': ['事如春梦了无痕'], 'hong-lou': ['满纸荒唐言', '质本洁来还洁去'], 'lao-can': ['大明湖'],
+    walden: ['to live deliberately'], 'pride-and-prejudice': ['a truth universally acknowledged', 'uniting them'], 'jane-eyre': ['Reader, I married him'],
+    'looking-glass': ['’Twas brillig'], 'moby-dick': ['Call me Ishmael', 'only found another orphan'], 'great-expectations': ['no shadow of another parting'],
+    odyssey: ['Tell me, O Muse'], meditations: ['Betimes in the morning'], nature: ['transparent eye-ball'], origin: ['endless forms most beautiful'],
+  };
+  for (const { id } of library) for (const line of known[id]) {
+    assert.ok(texts[id].some(t => t.replace(/_/g, '').includes(line)), `${id}: ${line}`);
+  }
+});
+
+const lie = (book, number) => {
+  const { part, at } = places.find(book, number);
+  return { ...book, ...places.begin(texts[book.id][part], at, book.lang), page: number };
+};
+
+test('every page of a book can come up, in order, and each begins where one can begin', () => {
+  for (const b of library) {
+    const last = places.lastPage(b);
+    let before = 0;
+    const seen = new Set();
+    for (let n = 2; n <= last; n += 2) {
+      const { part, at } = places.find(b, n);
+      assert.ok(at >= 0 && at < lengths[b.id][part], `${b.id} ${n}`);
+      assert.ok(part * 1e6 + at >= before, `${b.id} ${n}`);
+      before = part * 1e6 + at;
+      seen.add(part);
+      const place = lie(b, n);
+      const whole = texts[b.id][part].split('\n');
+      const [first] = place.lines;
+      assert.ok(place.chapter, `${b.id} ${n}: no chapter`);
+      assert.ok(whole.some(l => l.startsWith('#') && l.endsWith(place.chapter)), `${b.id} ${n}`);
+      if (place.continued) {
+        assert.ok(whole.some(l => l.endsWith(first.replace(/^_/, '')) && l !== first), `${b.id} ${n}`);
+        assert.doesNotMatch(first, /^[，。、；：？！”’）》,.;:!?\s]/, `${b.id} ${n}`);
+      } else if (!first.startsWith('> ')) assert.ok(whole.includes(first), `${b.id} ${n}`);
+      assert.ok(place.lines.every(l => !l.startsWith('#~') && l.split('_').length % 2), `${b.id} ${n}`);
+    }
+    assert.equal(seen.size, lengths[b.id].length, `${b.id}: a part that never opens`);
+    assert.equal(lie(b, 2).lines[0], texts[b.id][0].split('\n')[0], `${b.id} does not begin at its beginning`);
+  }
+});
+
+test('italics and stanzas that are entered halfway stay what they are', () => {
+  const long = `# One\n${'Plain words here. '.repeat(40)}_${'Slanted words here. '.repeat(40)}_ ${'More words. '.repeat(400)}\n`;
+  const { lines, continued } = places.begin(long, 1000, 'en');
+  assert.ok(continued && lines[0].startsWith('_Slanted'));
+  const poem = `# 一\n## 诗\n> ${Array.from({ length: 200 }, (_, i) => `第${i}句诗在这里，对句也在这里。`).join('|')}\n`;
+  const place = places.begin(poem, 1500, 'zh-CN');
+  assert.match(place.lines[0], /^> 第\d+句诗/);
+  assert.equal(place.continued, false);
+});
+
+/** Widths much like those of a real serif. */
+const measure = (font, text) => {
+  const size = Number(/([\d.]+)px/.exec(font)[1]);
+  return [...text].reduce((w, c) => w + (/[\u2e80-\uffef“”‘’—…]/.test(c) ? 1 : /[iljt.,;:'! ]/.test(c) ? 0.27 : 0.5) * size, 0);
+};
+const linesOf = spread => spread.blocks.flatMap(b => b.lines);
+const wordsOf = spread => linesOf(spread).map(l => l.runs.map(r => (r.spaced ? ' ' : '') + r.text).join('')).join('\n');
+
+test('every spread stays on its two pages and never starts a line with a stop', () => {
+  for (const b of library) for (const scale of [1, 1.1, 1.4, 1.7]) for (let k = 0; k < 24; k++) {
+    const p = lie(b, 2 * Math.floor(k / 23 * (places.lastPage(b) / 2 - 1)) + 2);
+    const lines = linesOf(page.compose(p, measure, scale));
+    assert.ok(lines.some(l => l.page === 1), `${p.id} ${p.page} ×${scale} fills only one page`);
+    for (const l of lines) {
+      const last = l.runs.at(-1);
+      const [from, to] = l.page ? [942, 1662] : [92, 822];
+      // A stop may hang in the margin; its ink is in the left half of its square.
+      assert.ok(l.runs[0].x >= from - 1 && last.x + last.width / 2 <= to && l.y <= 1108, `${p.id} ${p.page} ×${scale}: ${wordsOf({ blocks: [{ lines: [l] }] })}`);
+      assert.ok(!'，。、；：？！”’）》'.includes(l.runs[0].text), `${p.id} ${p.page} ×${scale}`);
+    }
+  }
+});
+
+test('a rare character takes one square like any other', () => {
+  const p = { ...library.find(b => b.id === 'tao-an'), chapter: '', page: 0, continued: false, lines: ['牛头已入𬊈所。𬊈已，舁至'] };
+  const [line] = linesOf(page.compose(p, measure));
+  assert.deepEqual(new Set(line.runs.filter(r => /[^，。]/.test(r.text)).map(r => r.width)), new Set([30]));
+});
+
+test('a heading is never left alone at the foot of a page, and a short poem is not cut in two', () => {
+  for (const b of library) for (let n = 2; n <= places.lastPage(b); n += 2) {
+    const { blocks } = page.compose(lie(b, n), measure, 1);
+    for (const [i, block] of blocks.entries()) if (/^h/.test(block.tag)) {
+      assert.ok(i < blocks.length - 1 && blocks[i + 1].lines[0].page === block.lines[0].page, `${b.id} ${n}: ${wordsOf({ blocks: [block] })}`);
+    }
+  }
+  const poems = library.find(b => b.id === 'tang-shi');
+  const cut = (n) => page.compose(lie(poems, n), measure, 1).blocks.some((b, i, all) => b.tag === 'p' && all[i - 2]?.tag === 'h2' && b.lines.length < 13 && new Set(b.lines.map(l => l.page)).size > 1);
+  const pages = Array.from({ length: places.lastPage(poems) / 2 }, (_, i) => 2 * i + 2);
+  assert.ok(pages.filter(cut).length < pages.length / 5);
+});
+
+const written = (book, n, more = {}) => ({ book, author: '', marks: Array.from({ length: n }, (_, i) => ({ chapter: '第一章', text: `${book}第${i}条，` + '字'.repeat(40), note: '', date: '', ...more })) });
+const notes = (leaves) => ({ id: 'notebook', lang: 'zh-CN', book: '读书笔记', author: '', chapter: '', page: 0, continued: false, lines: [], leaves });
+
+test('the notebook opens anywhere, but where enough is left to read', () => {
+  const books = [written('甲', 30), written('空', 0), written('乙', 30)];
+  const at = (luck, book) => page.leaf(books, luck, book).map(b => [b.book, b.marks.length]);
+  assert.deepEqual(at(0), [['甲', 30], ['乙', 30]]);
+  assert.deepEqual(at(0.25), [['甲', 17], ['乙', 30]]);
+  assert.equal(at(0.9999)[0][0], '乙');
+  assert.ok(at(0.9999)[0][1] > 5);
+  assert.deepEqual(at(0, 2), [['乙', 30]]);
+  assert.equal(at(0.9999, 0)[0][0], '甲');
+  assert.deepEqual(page.leaf([written('空', 0)], 0.5), []);
+  assert.deepEqual(page.leaf([written('丙', 1)], 0.99).map(b => b.marks.length), [1]);
+});
+
+test('notes stand on the ruled lines, whole, with their book above and the thought beside', () => {
+  const leaves = [written('甲', 3, { note: '我的想法', date: '2024/3/9' }), written('A Book', 40, { chapter: '', text: 'A line of some length that somebody marked in an English book, and liked.' })];
+  for (const scale of [1, 1.1, 1.4, 1.7]) {
+    const spread = page.compose(notes(leaves), measure, scale);
+    const lines = linesOf(spread);
+    const words = wordsOf(spread);
+    assert.ok(words.includes('《甲》') && words.includes('第一章') && words.includes('我的想法 2024/3/9'), `×${scale}`);
+    for (const l of lines) {
+      assert.equal((l.y - 132) % spread.ruled, 0, `×${scale}`);
+      const last = l.runs.at(-1);
+      const [from, to] = l.page ? [942, 1662] : [92, 822];
+      assert.ok(l.runs[0].x >= from - 1 && last.x + last.width / 2 <= to && l.y <= 1108, `×${scale}`);
+    }
+    assert.ok(lines.some(l => l.page === 1), `×${scale}`);
+    if (scale < 1.4) assert.ok(words.includes('A Book'));
+    // The last note is there to its end.
+    assert.match(words, /(liked\.|2024\/3\/9)$/, `×${scale}`);
+  }
+});
+
+/* ---------- The desk ---------- */
+
+const storage = (limit = Infinity) => {
+  const kept = new Map();
+  return {
+    kept,
+    getItem: k => kept.get(k) ?? null,
+    setItem(k, v) { if (v.length > limit) throw new Error('full'); kept.set(k, v); },
+    removeItem: k => kept.delete(k),
+  };
+};
+const mine = (n, lines = 1) => Array.from({ length: n }, (_, i) => ({ book: `书${i}`, author: '', marks: Array.from({ length: lines }, (_, k) => ({ chapter: '', text: `${i}-${k}`, note: '', date: '' })) }));
+
+test('every book has its day', () => {
+  const { Desk, dayOf } = desk;
+  const n = new Desk(null, 0).books.length;
+  const days = Array.from({ length: n }, (_, day) => new Desk(null, day).ids);
+  assert.equal(new Set(days.map(ids => ids[0])).size, n);
+  for (const ids of days) assert.equal(new Set(ids).size, 3);
+  assert.equal(dayOf(new Date(2026, 11, 24, 23, 59)) - dayOf(new Date(2026, 11, 24, 0, 1)), 0);
+  assert.equal(dayOf(new Date(2026, 11, 25, 0, 1)) - dayOf(new Date(2026, 11, 24, 23, 59)), 1);
+});
+
+test('the desk is kept for the day, holds five books, and starts afresh the next morning', () => {
+  const { Desk, ROOM } = desk;
+  const store = storage();
+  const today = new Desk(store, 100);
+  const usual = [...today.ids];
+  const more = today.books.map(p => p.id).filter(id => !usual.includes(id)).slice(0, 3);
+  assert.deepEqual(more.map(id => today.open(id)), [[], [], [usual[2]]]);
+  assert.equal(today.ids.length, ROOM);
+  today.save();
+  assert.deepEqual(new Desk(store, 100).ids, today.ids);
+  assert.deepEqual(new Desk(store, 101).ids, new Desk(null, 101).ids);
+  for (const broken of ['{"day":100', '{"day":100,"books":["gone","x","y"]}', '7', 'null']) {
+    store.setItem('stillpage-desk', broken);
+    assert.deepEqual(new Desk(store, 100).ids, usual);
+  }
+});
+
+test('an address opens its book, whatever else was on the desk', () => {
+  const { Desk } = desk;
+  const store = storage();
+  assert.equal(new Desk(store, 3, 'tang-shi').ids[0], 'tang-shi');
+  assert.deepEqual(new Desk(null, 3, 'nonsense').ids, new Desk(null, 3).ids);
+});
+
+test('books of one’s own are kept in this browser until they are taken away', () => {
+  const { Desk, ownId, SHELF } = desk;
+  const store = storage();
+  const one = new Desk(store, 5);
+  const two = new Desk(store, 5); // another tab, opened before anything was brought in
+  const [a, b] = mine(2);
+  assert.deepEqual(one.shelve([a], ownId(a)), { left: 0, saved: true });
+  two.shelve([b], ownId(b));
+  assert.deepEqual(new Desk(store, 5).mine.map(p => p.book).sort(), ['书0', '书1']);
+  assert.deepEqual(new Desk(store, 5).shelve(mine(SHELF + 2), null), { left: 2, saved: true });
+  const last = new Desk(store, 5);
+  last.clear();
+  assert.equal(store.kept.has('stillpage-notes'), false);
+  assert.equal(last.ids.length, 3);
+  assert.ok(!last.ids.includes('notebook'));
+});
+
+test('the notebook lies beside the books as long as something is in it', () => {
+  const { Desk, ownId, ROOM } = desk;
+  const store = storage();
+  const d = new Desk(store, 5);
+  const [a] = mine(1);
+  const blank = { book: '没有划线的书', author: '', marks: [] };
+  d.shelve([blank], ownId(blank));
+  assert.ok(!d.ids.includes('notebook'));
+  assert.equal(d.turnTo(ownId(blank)), false);
+  d.shelve([a], ownId(a));
+  assert.equal(d.ids[0], 'notebook');
+  assert.equal(d.leaf, ownId(a));
+  assert.equal(d.turnTo('walden'), false);
+  // It takes no book's place, and is never the one to go.
+  const more = d.books.map(p => p.id).filter(id => !d.ids.includes(id)).slice(0, 4);
+  assert.equal(more.flatMap(id => d.open(id)).length, 3 + 4 - ROOM);
+  assert.equal(d.ids.length, ROOM + 1);
+  assert.ok(d.ids.includes('notebook'));
+  d.save();
+  assert.deepEqual(new Desk(store, 5).ids, d.ids);
+  assert.deepEqual(new Desk(store, 6).ids, [...new Desk(null, 6).ids, 'notebook']);
+});
+
+test('a browser that keeps nothing, or not enough, is no obstacle', () => {
+  const { Desk, ownId } = desk;
+  const [a] = mine(1, 2000);
+  for (const [store, lasting] of [[null, false], [storage(0), false], [storage(5000), true]]) {
+    const d = new Desk(store, 5);
+    assert.equal(d.lasting, lasting);
+    assert.deepEqual(d.shelve([a], ownId(a)), { left: 0, saved: false });
+    assert.equal(d.own(ownId(a)).marks.length, 2000);
+    assert.equal(d.ids[0], 'notebook');
+  }
+});

@@ -1,43 +1,90 @@
-import { passages, type Passage } from './passages';
+import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
+import type { Book } from './library';
+import { compose, copyWhole, draw, flow, lay, leaf, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
+import { countOf, setUpPanel } from './panel';
+import { lastPage, read } from './places';
 
-/** One passage per local calendar day; `?p=<id>` opens a specific one. */
-function choosePassage(): Passage {
-  const id = new URLSearchParams(location.search).get('p');
-  const now = new Date();
-  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000);
-  return passages.find((p) => p.id === id) ?? passages[day % passages.length];
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Some browsers forbid even asking for storage. */
+function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
+  try {
+    return window[kind];
+  } catch {
+    return null;
+  }
 }
 
-function paragraph(source: string): HTMLParagraphElement {
-  const p = document.createElement('p');
-  source.split('_').forEach((part, i) => {
-    if (i % 2 === 0) {
-      p.append(part);
-    } else {
-      const em = document.createElement('em');
-      em.textContent = part;
-      p.append(em);
-    }
-  });
-  return p;
+/* ---------- Which book, and where it lies open ---------- */
+
+/** `?p=<id>` opens a book, `&page=<n>` at that page. */
+const asked = new URLSearchParams(location.search);
+/** Excerpts had addresses before the library had whole books. */
+const FORMER: Record<string, string> = { 'xue-er': 'lun-yu', 'wei-zheng': 'lun-yu' };
+const wanted = asked.get('p');
+
+/** One book per local calendar day. */
+const desk = new Desk(storage('localStorage'), dayOf(new Date()), wanted && (FORMER[wanted] ?? wanted));
+
+/** The page to open, when it is not to be just any: `<id> <page>`. */
+const LAST = 'stillpage-page';
+let bidden = asked.has('page') ? `${desk.ids[0]} ${asked.get('page')}` : '';
+try {
+  // The browser may take the room away from a tab that stays in the background: after that, the same page again.
+  const tab = storage('sessionStorage');
+  bidden = tab?.getItem(LAST) ?? bidden;
+  tab?.removeItem(LAST);
+} catch { /* then it is another page */ }
+
+/** Books that lie open somewhere. Every time this page is loaded, that is somewhere else. */
+const places = new Map<string, Passage>();
+async function ready(id: string): Promise<void> {
+  if (places.has(id) || id === NOTEBOOK.id || desk.own(id)) return;
+  const book = desk.book(id);
+  const last = lastPage(book);
+  const [which, number] = bidden.split(' ');
+  const page = which === id && Number(number) > 0 ? Math.min(2 * Math.floor(Number(number) / 2) || 2, last) : 2 * Math.ceil(Math.random() * (last / 2)) || 2;
+  try {
+    places.set(id, { ...book, ...await read(book, page) });
+  } catch (error) {
+    console.warn('No text:', error);
+  }
+}
+function passage(id: string): Passage {
+  const nowhere = { chapter: '', page: 0, lines: [], continued: false };
+  if (id === NOTEBOOK.id) {
+    // Somewhere else each time it is opened, unless a certain book was asked for.
+    const at = desk.mine.findIndex((b) => b.id === desk.leaf);
+    desk.leaf = null;
+    return { ...NOTEBOOK, ...nowhere, leaves: leaf(desk.mine, Math.random(), at) };
+  }
+  const book = desk.book(id);
+  return places.get(id) ?? { ...book, ...nowhere, lines: [`# ${book.book}`, '@ 没有取到这本书的文字，请检查网络后刷新'] };
 }
 
-const byId = (id: string) => document.getElementById(id)!;
+/* ---------- The open spread ---------- */
 
-const passage = choosePassage();
 const print = document.querySelector<HTMLElement>('.print')!;
-print.lang = passage.lang;
-byId('book-title').textContent = passage.book;
-byId('running-heading').textContent = passage.heading;
-byId('folio-left').textContent = String(passage.page);
-byId('folio-right').textContent = String(passage.page + 1);
+const text = byId('text');
+const pen = document.createElement('canvas').getContext('2d')!;
+const measure: Measure = (font, words) => {
+  pen.font = font;
+  return pen.measureText(words).width;
+};
+let open: Passage;
+let scale = 1;
+let spread: Spread;
+const set = () => {
+  spread = compose(open, measure, scale);
+  lay(text, spread);
+};
+/** Small screens show the book smaller, so its type is set larger. */
+const scaleFor = (unit: number) => Math.round(Math.min(Math.max(16 / (SIZE * unit), 1), 1.7) * 20) / 20;
 
-if (!passage.midChapter) {
-  const heading = document.createElement('h1');
-  heading.textContent = passage.heading;
-  byId('text').append(heading);
-}
-byId('text').append(...passage.paragraphs.map(paragraph));
+const nameOf = (p: Pick<Book, 'lang' | 'book'>) => (p.lang === 'en' ? p.book : `《${p.book}》`);
+const named = (p: Passage) => {
+  print.setAttribute('aria-label', [p.leaves ? p.book : nameOf(p), p.author].filter(Boolean).join(' '));
+};
 
 /** A tab opened in the background waits, instead of building a room nobody sees. */
 function whenVisible(): Promise<void> {
@@ -47,14 +94,72 @@ function whenVisible(): Promise<void> {
   );
 }
 
+copyWhole(text);
+byId('room').addEventListener('webglcontextlost', () => {
+  try {
+    if (open.page) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
+  } catch { /* then it is another page */ }
+});
+
 // Without WebGL, or if the room fails to load, the page is still there to read.
 whenVisible()
-  .then(() => import('./room'))
-  .then(({ enterRoom }) =>
-    enterRoom(byId('room') as HTMLCanvasElement, print, byId('look') as HTMLButtonElement),
+  .then(() => Promise.all([import('./room'), ready(desk.ids[0])]))
+  .then(([{ enterRoom }]) =>
+    enterRoom({
+      canvas: byId<HTMLCanvasElement>('room'),
+      print,
+      spread: SPREAD,
+      look: byId<HTMLButtonElement>('look'),
+      mine: byId<HTMLButtonElement>('mine'),
+      hint: byId('hint'),
+      card: byId('card'),
+      curtain: byId('curtain'),
+      books: desk.books,
+      own: () => desk.mine,
+      ownRoom: SHELF,
+      notebook: NOTEBOOK,
+      turnTo: (id) => desk.turnTo(id),
+      desk: () => desk.ids,
+      place(id) {
+        const gone = desk.open(id);
+        desk.save();
+        for (const other of gone) places.delete(other);
+        return gone;
+      },
+      ready,
+      open(id, unit) {
+        open = passage(id);
+        scale = scaleFor(unit);
+        named(open);
+        set();
+      },
+      reset(unit) {
+        if (scaleFor(unit) === scale) return false;
+        scale = scaleFor(unit);
+        set();
+        return true;
+      },
+      draw: (sharp) => draw(spread, sharp),
+      about(id) {
+        const own = desk.own(id);
+        const book = desk.book(id);
+        return {
+          title: nameOf(book),
+          line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · '),
+          bring: !own ? '带回桌上' : own.marks.length ? '翻开笔记' : '',
+        };
+      },
+    }),
   )
+  .then((room) => {
+    setUpPanel(byId<HTMLDialogElement>('import'), byId<HTMLButtonElement>('mine'), desk, room);
+    room.say('拖动环顾四周 · 滚轮抬头低头', 5000);
+  })
   .catch((error: unknown) => {
     console.warn('Showing the page without the room:', error);
+    open ??= passage(desk.ids[0]);
+    named(open);
+    flow(text, open);
     document.body.classList.add('flat');
   })
   .finally(() => document.body.classList.remove('loading'));

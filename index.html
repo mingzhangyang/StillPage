@@ -12,15 +12,37 @@
     <canvas id="room" aria-hidden="true"></canvas>
     <main>
       <article class="print">
-        <p class="running left" id="book-title"></p>
-        <p class="running right" id="running-heading" aria-hidden="true"></p>
         <div class="text" id="text"></div>
-        <p class="folio left" id="folio-left" aria-hidden="true"></p>
-        <p class="folio right" id="folio-right" aria-hidden="true"></p>
       </article>
     </main>
-    <p class="hint" aria-hidden="true">拖动环顾四周 · 滚轮抬头低头</p>
+    <div id="curtain"></div>
+    <p id="hint" role="status"></p>
+    <div id="card" role="group" aria-label="手里的书" hidden>
+      <b></b>
+      <span></span>
+      <div>
+        <button type="button" class="bring">带回桌上</button>
+        <button type="button" class="back">放回书架</button>
+      </div>
+    </div>
+    <button type="button" id="mine" hidden>放入我的书</button>
     <button type="button" id="look">抬头</button>
+    <dialog id="import" aria-labelledby="import-title">
+      <h2 id="import-title">把你读过的书放上书架</h2>
+      <p>书会放上你自己的书架，划线和想法会抄进桌上的笔记本。</p>
+      <p>在微信读书里打开一本书的笔记，把全部笔记复制或导出，粘贴到这里，可以一次贴多本。也可以选择 txt、md 或 json 文件。还没有划线的在读书，每行写一个《书名》和作者就行。</p>
+      <textarea aria-label="微信读书笔记" placeholder="《书名》&#10;作者&#10;12个笔记&#10;&#10;◆ 你的划线……"></textarea>
+      <button type="button" class="choose">选择文件</button>
+      <input type="file" accept=".txt,.md,.markdown,.json,text/plain,text/markdown,application/json" multiple hidden />
+      <p class="verdict" role="status"></p>
+      <ul aria-label="认出的书"></ul>
+      <p class="lasting"></p>
+      <div class="row">
+        <button type="button" class="shelve" disabled>放上书架</button>
+        <button type="button" class="close">取消</button>
+        <button type="button" class="clear" hidden>移走我的书</button>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
