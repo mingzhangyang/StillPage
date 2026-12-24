@@ -12,6 +12,8 @@ export interface Pick extends Pose {
   size: THREE.Vector3;
   home: Pose;
   where: 'shelf' | 'hand' | 'desk' | 'open' | 'moving';
+  /** At home it lies under others, out of sight. */
+  deep: boolean;
   nudge: number;
   hover: boolean;
   cell: number;
@@ -120,7 +122,12 @@ function drawCover(c: CanvasRenderingContext2D, p: Volume, isNotebook: boolean):
 /* ---------- */
 
 interface Tools {
-  scene: THREE.Scene;
+  /** Holds the books; what it calls its origin is where the open one lies. */
+  frame: THREE.Object3D;
+  /** Where closed books are piled, seen from there: two piles, and the notebook. The desk itself if left out. */
+  table?: { at: THREE.Matrix4; piles: [number, number][] };
+  /** A silk marker hangs out of every book that is at home. */
+  marked?: boolean;
   camera: THREE.PerspectiveCamera;
   stock: ReturnType<typeof library>;
   leather: THREE.Texture;
@@ -134,8 +141,16 @@ interface Tools {
   print: (volume: Volume) => HTMLCanvasElement;
 }
 
-export function pickable({ scene, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
+export function pickable({ frame, table, marked = false, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
   const list: Pick[] = [];
+  frame.updateMatrixWorld(true);
+  const inwards = frame.matrixWorld.clone().invert();
+  const level = new THREE.Quaternion().setFromRotationMatrix(table?.at ?? new THREE.Matrix4());
+  const within = ({ p, q }: Pose, from: THREE.Matrix4): Pose => {
+    const to = { p: V(0, 0, 0), q: new THREE.Quaternion() };
+    new THREE.Matrix4().compose(p, q, V(1, 1, 1)).premultiply(from).decompose(to.p, to.q, V(1, 1, 1));
+    return to;
+  };
   const canvas = document.createElement('canvas');
   canvas.width = COVER.w * COVER.cols;
   canvas.height = COVER.h * COVER.rows;
@@ -166,7 +181,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
   const books = instanced(bookShape(true, true), room);
   for (let i = 0; i < room; i++) books.setMatrixAt(i, NOWHERE);
-  scene.add(books);
+  frame.add(books);
 
   /* A silk marker hanging over the edge of the shelf tells which books can be opened. */
   const silk = new THREE.BufferGeometry();
@@ -189,7 +204,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   const markers = new THREE.InstancedMesh(silk, lit(new THREE.MeshStandardMaterial({ color: '#c01f1a', roughness: 0.55, side: THREE.DoubleSide, emissive: '#5a0804', emissiveIntensity: 0.9 })), room);
   for (let i = 0; i < room; i++) markers.setMatrixAt(i, NOWHERE);
   markers.frustumCulled = false;
-  scene.add(markers);
+  frame.add(markers);
 
   /* The one open book: its left half turns about the spine. */
   const spread = new THREE.Group();
@@ -218,7 +233,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   spread.add(hinge, right, back, spine);
   spread.position.y = DESK_Y;
   spread.visible = false;
-  scene.add(spread);
+  frame.add(spread);
 
   const dress = (mesh: THREE.InstancedMesh, i: number, k: Pick) => {
     const { attributes: a } = mesh.geometry;
@@ -273,18 +288,19 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   const shorter = () => (piles[1].length <= piles[0].length ? piles[1] : piles[0]);
   const pileFor = (k: Pick, else_: Pick[] = shorter()) => (k.volume.id === notebook.id ? piles[2] : else_);
   let narrow = false;
-  const pilePose = (k: Pick): Pose => {
+  const pilePose = (k: Pick): Pose => (table ? within(onTable(k), table.at) : onTable(k));
+  const onTable = (k: Pick): Pose => {
     const n = piles.findIndex((pile) => pile.includes(k));
     const pile = piles[n];
     let y = DESK_Y - 0.003;
     for (const below of pile) { if (below === k) break; y += below.size.x + 0.0005; }
     // Beside the open book, or behind it where the view is narrow.
-    if (n === 2 && !narrow) {
+    if (n === 2 && !narrow && !table) {
       // The notebook lies behind the open book, its label the right way up for the reader.
       const turn = new THREE.Quaternion().setFromAxisAngle(UP, -0.09);
       return { p: V(-k.size.z / 2, y + k.size.x / 2, k.size.y / 2).applyQuaternion(turn).add(V(0.33, 0, -0.375)), q: turn.multiply(CLOSED) };
     }
-    const [x, z] = (narrow ? [[-0.17, -0.2], [0.17, -0.2], [0.02, -0.41]] : [[-0.545, 0.1], [0.545, 0.1]])[n];
+    const [x, z] = (table ? table.piles : narrow ? [[-0.17, -0.2], [0.17, -0.2], [0.02, -0.41]] : [[-0.545, 0.1], [0.545, 0.1]])[n];
     const turn = (((k.index * 37) % 7) - 3) * 0.022;
     const q = new THREE.Quaternion().setFromAxisAngle(UP, turn).multiply(PILED);
     return { p: V(x, y + k.size.x / 2, z).add(V(k.size.y / 2, 0, 0).applyAxisAngle(UP, turn)), q };
@@ -296,7 +312,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
     const turn = new THREE.Quaternion().setFromAxisAngle(UP, 0.4).multiply(HELD);
     const middle = V(0, k.size.y / 2, -k.size.z / 2).applyQuaternion(turn);
     const p = V(0, away * tan * 0.17, -away).sub(middle).applyQuaternion(camera.quaternion).add(camera.position);
-    return { p, q: camera.quaternion.clone().multiply(turn) };
+    return within({ p, q: camera.quaternion.clone().multiply(turn) }, inwards);
   };
   const outward = (k: Pick) => V(0, 0, 1).applyQuaternion(k.home.q);
 
@@ -330,14 +346,14 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
   let shadows = false; // something on the desk has moved
   const write = (k: Pick) => {
     const m = new THREE.Matrix4();
-    if (k.where !== 'open') {
+    if (k.where !== 'open' && !(k.deep && k.where === 'shelf')) {
       const p = k.p.clone();
-      if (k.nudge > 0.001) p.add(k.where === 'shelf' ? outward(k).multiplyScalar(0.045 * k.nudge) : V(0, 0.004, 0.022).multiplyScalar(k.nudge));
+      if (k.nudge > 0.001) p.add(k.where === 'shelf' ? outward(k).multiplyScalar(0.045 * k.nudge) : V(0, 0.004, 0.022).applyQuaternion(level).multiplyScalar(k.nudge));
       m.compose(p, k.q, V(1, 1, 1));
     } else m.copy(NOWHERE);
     books.setMatrixAt(k.index, m);
     books.instanceMatrix.needsUpdate = true;
-    markers.setMatrixAt(k.index, k.where === 'shelf' ? new THREE.Matrix4().compose(k.home.p, k.home.q, V(1, 1, 1)) : NOWHERE);
+    markers.setMatrixAt(k.index, k.where === 'shelf' && marked ? new THREE.Matrix4().compose(k.home.p, k.home.q, V(1, 1, 1)) : NOWHERE);
     markers.instanceMatrix.needsUpdate = true;
   };
   const rest = (k: Pick, where: 'shelf' | 'desk') => {
@@ -411,7 +427,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
 
   /* ---------- What the reader does ---------- */
 
-  const add = (volume: Volume, at: THREE.Matrix4, size: THREE.Vector3, spineOf?: { title: number; layout: Layout }) => {
+  const add = (volume: Volume, at: THREE.Matrix4, size: THREE.Vector3, spineOf?: { title: number; layout: Layout }, deep = false) => {
     const index = list.length;
     const known = spineOf ? null : stock.spine(volume.book);
     const { title, layout } = spineOf ?? { title: known!.titles[0], layout: known!.layout };
@@ -420,7 +436,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
     looks.push({ cloth: new THREE.Color(volume.cloth), title, binding, edge: b.gilt > 1 ? 1 : 0.2 });
     const home = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
     at.decompose(home.p, home.q, new THREE.Vector3());
-    const k: Pick = { volume, index, size, home, p: home.p.clone(), q: home.q.clone(), where: 'shelf', nudge: 0, hover: false, cell: -1 };
+    const k: Pick = { volume, index, size, home, p: home.p.clone(), q: home.q.clone(), where: 'shelf', deep, nudge: 0, hover: false, cell: -1 };
     list.push(k);
     dress(books, index, k);
     write(k);
@@ -521,7 +537,7 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
       const old = await shut();
       if (buried) {
         const { p, q } = pilePose(k);
-        await move(k, () => ({ p: p.clone().add(V(0, 0, 0.235)), q }), 420);
+        await move(k, () => ({ p: p.clone().add(V(0, 0, 0.235).applyQuaternion(level)), q }), 420);
       }
       const above = pile.slice(pile.indexOf(k) + 1);
       pile.splice(pile.indexOf(k), 1);
@@ -542,11 +558,13 @@ export function pickable({ scene, camera, stock, leather, lit, anisotropy, room,
     /** True once after anything that throws a shadow on the desk has moved. */
     get stirred() { const s = shadows; shadows = false; return s; },
     /** The book a ray meets first, if it is nearer than `limit`. */
-    hit(ray: THREE.Ray, touch: boolean, limit = Infinity): { pick: Pick; far: number } | null {
+    hit(from: THREE.Ray, touch: boolean, limit = Infinity): { pick: Pick; far: number } | null {
+      const ray = from.clone().applyMatrix4(inwards);
       let best: { pick: Pick; far: number } | null = null;
       const box = new THREE.Box3();
       const at = new THREE.Vector3();
       for (const k of list) {
+        if (k.deep && k.where === 'shelf') continue;
         const away = k.p.distanceTo(ray.origin);
         const pad = away * (touch ? 0.02 : 0.006) + 0.002;
         let hit: THREE.Vector3 | null;

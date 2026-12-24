@@ -3,9 +3,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type Book, bookShape, dressBooks, fillShelf, HAN, library, notebookSize, OWN, sizeOf, sizesOf, type Volume } from './books';
+import { floorOfHall, keepClear } from './floor';
 import { board, bookcase, brass, CASE, lamp } from './furniture';
 import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y, PANES } from './light';
-import { pickable } from './picks';
+import { type Pick, pickable } from './picks';
+import type { Kit, Place, Stage } from './place';
 import { skyAt, sunAt } from './sky';
 
 /*
@@ -17,7 +19,7 @@ const TOP = FLOOR + HALL.HEIGHT;
 const CLOCK: { at: [number, number, number]; turn: number } = { at: [0.72, 0.001, -0.4], turn: -0.42 };
 
 /** What the bookcases hide, for finding out what a pointer means. */
-export const solid = Array.from({ length: STACKS }, (_, i) => [-1, 1].map((s) => new THREE.Box3(
+const solid = Array.from({ length: STACKS }, (_, i) => [-1, 1].map((s) => new THREE.Box3(
   new THREE.Vector3(s > 0 ? NAVE : -NAVE - REACH, FLOOR, FIRST - i * CELL - 0.2),
   new THREE.Vector3(s > 0 ? NAVE + REACH : -NAVE, FLOOR + CASE.height, FIRST - i * CELL + 0.2),
 ))).flat();
@@ -25,8 +27,14 @@ export const solid = Array.from({ length: STACKS }, (_, i) => [-1, 1].map((s) =>
 interface Slot { bay: number; row: number; x: number; volume: Volume; n: number }
 interface Chunk { centre: THREE.Vector3; far: THREE.Mesh; near: THREE.Mesh; away?: boolean }
 
-/** `books`: every book that can be taken down, in the order they stand; `own`: room for that many of the reader's. */
-export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, books: Volume[], own: number, notebook: Volume, print: (volume: Volume) => HTMLCanvasElement) {
+/** The way round the hall: one alcove after the other, and clockwise in each. */
+function order(k: Pick): number {
+  const { x, z } = k.home.p;
+  const alcove = Math.ceil((FIRST - z) / CELL);
+  return alcove * 10 + Math.atan2(x, FIRST - (alcove - 0.5) * CELL - z);
+}
+
+async function buildHall({ renderer, camera, books, own, notebook, print }: Kit): Promise<Stage> {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0c0805');
   const fog = scene.fog = new THREE.FogExp2('#1c110a', 0.028);
@@ -221,7 +229,7 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
   const binding = new THREE.MeshStandardMaterial();
   lit(binding, dressBooks(binding, stock, leather));
   const shapes = [bookShape(false), bookShape(true)];
-  const picks = pickable({ scene, camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print });
+  const picks = pickable({ frame: scene, camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print, marked: true });
   const chunks: Chunk[] = [];
   const shelves: THREE.BufferGeometry[] = [];
   /** Rows that make way for the reader's own books: where each starts, and what usually stands there. */
@@ -420,5 +428,73 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     clock: { at: new THREE.Matrix4().makeRotationY(CLOCK.turn).setPosition(...CLOCK.at), reach: [new THREE.Box3(new THREE.Vector3(-0.17, 0, -0.06), new THREE.Vector3(0.17, 0.2, 0.06))] },
   };
 
-  return { scene, picks, detail, reflect, shelve, setLight, useful, mirror: light.mirror };
+  // Brass and gilding reflect this hall, seen from beside the desk. An empty stand-in of the
+  // same size lets the shaders be prepared just once, and in the background: first for the
+  // pictures taken of the hall, then for the screen.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let around = pmrem.fromScene(new THREE.Scene());
+  scene.environment = around.texture;
+  const settled = () => {
+    const old = around;
+    around = pmrem.fromScene(scene, 0, 0.05, 40, { position: new THREE.Vector3(0, 0.6, -1.1) });
+    scene.environment = around.texture;
+    old.dispose();
+  };
+
+  return {
+    scene, picks, solid, order, shelve, setLight, settled,
+    useful: () => useful,
+    async prepare() {
+      renderer.setRenderTarget(light.mirror);
+      const forPictures = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await Promise.all([forPictures, renderer.compileAsync(scene, camera)]);
+      settled();
+    },
+    before(over, neck) {
+      if (!over) reflect(camera); // the floor is out of sight behind the desk
+      detail(neck);
+    },
+    /** That way, up to the first thing in between. */
+    spotAt(ray, neck) {
+      const p = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR), new THREE.Vector3()) ?? ray.at(6, new THREE.Vector3());
+      const way = new THREE.Vector2(p.x - neck.x, p.z - neck.z);
+      if (way.length() > 12) way.setLength(12);
+      const at = new THREE.Vector2(neck.x, neck.z);
+      const stride = way.clone().setLength(0.08);
+      for (let i = 0; i < way.length() / 0.08; i++) {
+        const next = at.clone().add(stride);
+        const stopped = keepClear(next.clone(), at, 0.02).distanceTo(next) > 0.001;
+        const atDesk = at.y > -0.95 && Math.abs(at.x) < 1.25;
+        if (stopped && !atDesk) break;
+        at.copy(next);
+      }
+      return at;
+    },
+    atSeat(ray) {
+      const at = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      return !!at && Math.abs(at.x) < 0.95 && at.z > -0.62;
+    },
+    standFor(k, neck, seated) {
+      const out = new THREE.Vector3(0, 0, 1).applyQuaternion(k.home.q);
+      const from = new THREE.Vector3(neck.x - k.home.p.x, 0, neck.z - k.home.p.z);
+      if (!seated && from.dot(out) > 0.4 && from.length() < 1.6) return null;
+      return new THREE.Vector2(k.home.p.x + out.x * 0.92, k.home.p.z + out.z * 0.92);
+    },
+  };
 }
+
+export const place: Place = {
+  id: 'hall',
+  rest: new THREE.Matrix4(),
+  grounds: floorOfHall,
+  far: 40,
+  tone: THREE.AgXToneMapping,
+  words: {
+    back: '回到书桌', up: '抬头', down: '低头看书',
+    around: '点击地面走过去 · 垂着红丝带的书可以取下来', keyed: '按 Tab 选一本书 · 用 WASD 走动',
+    bring: '带回桌上', away: '放回书架', near: '在桌上',
+    full: (title) => `桌上放不下了，${title}已放回书架`,
+  },
+  build: buildHall,
+};

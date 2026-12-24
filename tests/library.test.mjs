@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
-let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light;
+let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light, coast, heaven, stroll;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light, coast, heaven, stroll] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -372,6 +372,28 @@ test('light and sound stay as the reader left them, but every visit begins in si
   assert.ok(!b.on, 'with nothing left to hear it is off');
 });
 
+test('each place has sounds of its own, and the next visit begins where the last one ended', () => {
+  const { Ambience, HERE } = ambience;
+  const store = storage();
+  const a = new Ambience(store);
+  a.choose('clock', true);
+  a.place = 'shore';
+  assert.ok(a.sounds.every(s => HERE.shore.includes(s)));
+  a.choose('waves', false);
+  a.choose('breeze', true);
+  a.save();
+  const b = new Ambience(store);
+  assert.deepEqual([b.place, b.sounds], ['shore', ['breeze', 'gulls', 'pages']]);
+  b.place = 'hall';
+  assert.deepEqual(b.sounds, ['rain', 'clock', 'pages']);
+  // What was kept before there was a beach is still understood.
+  store.setItem('stillpage-ambience', '{"time":"dusk","lamp":false,"sounds":["fire"],"volume":0.3}');
+  const c = new Ambience(store);
+  assert.deepEqual([c.place, c.time, c.lamp, c.sounds, c.volume], ['hall', 'dusk', false, ['fire'], 0.3]);
+  store.setItem('stillpage-ambience', '{"place":"moon"}');
+  assert.equal(new Ambience(store).place, 'hall');
+});
+
 test('what cannot be understood, or kept, changes nothing', () => {
   const { Ambience, SOUNDS } = ambience;
   for (const kept of ['', '{', 'null', '7', '{"time":"toString","lamp":1,"sounds":"rain","volume":9}', '{"time":"noon","sounds":["thunder"],"volume":-1}']) {
@@ -441,12 +463,105 @@ test('every sound is there, no longer than it says', async () => {
   for (const s of ambience.SOUNDS) assert.ok(files.includes(`${s}.mp3`), s);
   // Constant bit rates: the length follows from the size.
   const length = async (name, rate) => (await readFile(new URL(`../public/sound/${name}.mp3`, import.meta.url))).length / (rate * 125);
-  for (const [name, rate] of [['rain', 80], ['fire', 64], ['clock', 48]]) {
+  for (const [name, rate] of [['rain', 80], ['fire', 64], ['clock', 48], ['sea', 64], ['breeze', 64], ['crickets', 64]]) {
     const said = +code.match(new RegExp(`${name}: \\{ length: ([\\d.]+)`))[1];
     const real = await length(name, rate);
     assert.ok(real > said + 0.3 && real < said + 0.8, `${name}: ${said} of ${real}`);
   }
-  const ends = [...code.matchAll(/\[(\d[\d.]*), (\d[\d.]*)\]/g)].map(m => +m[1] + +m[2]);
-  assert.equal(ends.length, 7);
-  assert.ok(Math.max(...ends) < await length('pages', 64));
+  for (const [list, name, many, rate] of [['PAGES', 'pages', 7, 64], ['WAVES', 'waves', 4, 80], ['CALLS', 'gulls', 5, 64]]) {
+    const [text] = code.slice(code.indexOf(`const ${list} =`)).split(';', 1);
+    const ends = [...text.matchAll(/\[(\d[\d.]*), (\d[\d.]*)\]/g)].map(m => +m[1] + +m[2]);
+    assert.equal(ends.length, many, name);
+    assert.ok(Math.max(...ends) < await length(name, rate), name);
+  }
+});
+
+/* ---------- The beach ---------- */
+
+test('a letter in a bottle is a few whole sentences, or verses, of the book it is from', () => {
+  const bare = s => s.replace(/[_|\s]|^> |^#+~? |^@ /gm, '');
+  for (const book of library) {
+    const all = texts[book.id].map(bare);
+    let found = 0;
+    for (let i = 1; i <= 24; i++) {
+      const page = 2 * Math.ceil((i / 24) * (places.lastPage(book) / 2));
+      const { part, at } = places.find(book, page);
+      const here = places.begin(texts[book.id][part], at, book.lang);
+      for (const luck of [0, 0.4, 0.999]) {
+        const words = places.quote(here, book.lang, luck);
+        if (words === null) continue;
+        found++;
+        const where = `${book.id}, ${page}: ${words}`;
+        assert.ok(words.length >= 10 && words.length <= (book.lang === 'en' ? 190 : 56), where);
+        assert.ok(!/[_|#@]|^> /.test(words), where);
+        for (const [a, b] of ['“”', '「」', '（）', '()']) assert.equal(words.split(a).length, words.split(b).length, where);
+        assert.ok(all[part].includes(bare(words)), where);
+      }
+    }
+    assert.ok(found > 24, `${book.id} has only ${found}`);
+  }
+});
+
+test('sun and moon stand over the sea, before the reader, and one of them is always up or near it', () => {
+  for (let h = 0; h < 24; h += 0.05) {
+    const [sun, moon] = [heaven.sunAt(h), heaven.moonAt(h)];
+    for (const way of [sun, moon]) {
+      assert.ok(Math.abs(way.length() - 1) < 1e-6);
+      if (way.y > 0) assert.ok(way.z < 0, `behind the reader at ${h.toFixed(2)}`);
+    }
+    assert.ok(Math.max(sun.y, moon.y) > -0.15, `neither at ${h.toFixed(2)}`);
+    const { haze, lantern } = heaven.hourAt(h);
+    assert.ok(haze > 0 && lantern > 0.099 && lantern < 1.001);
+  }
+  assert.ok(heaven.sunAt(12).y > 0.7 && heaven.sunAt(22).y < -0.5);
+});
+
+test('the sand runs on without a step, and no wave reaches the lounger', () => {
+  const { ground, outAt, reachOf, REACH, waterline } = coast;
+  for (let x = -REACH; x <= REACH; x += 1.7) {
+    for (let z = waterline(x) - 40; z < 60; z += 0.05) assert.ok(Math.abs(ground(x, z) - ground(x, z + 0.05)) < 0.045, `a step at ${x}, ${z}`);
+    assert.ok(ground(x, waterline(x) - 1) < 0 && ground(x, waterline(x) + 1) > 0);
+  }
+  for (let clock = 0; clock < 700; clock += 0.31) for (const x of [-50, -7, 0, 12, 44]) assert.ok(reachOf(x, clock) < 5.8);
+  assert.ok(outAt(0, -2) < -7);
+});
+
+test('every wave is heard once, whichever way the time is cut', () => {
+  const { breaking } = coast;
+  for (const x of [-40, 0, 23]) {
+    const whole = breaking(x, 100, 400).map(w => 100 + w.after);
+    const pieces = [];
+    for (let t = 100; t < 400; t += 0.75) for (const w of breaking(x, t, Math.min(400, t + 0.75))) pieces.push(t + w.after);
+    assert.equal(pieces.length, whole.length);
+    whole.sort((a, b) => a - b).forEach((t, i) => assert.ok(Math.abs(t - pieces[i]) < 1e-9));
+    assert.ok(whole.length > 38 && whole.length < 48, `${whole.length} waves`);
+  }
+});
+
+test('one can walk anywhere along the bay, and through nothing', () => {
+  const { sands, things } = stroll;
+  const { keepClear, findWay, out, seat } = sands;
+  const P = out.constructor;
+  let seed = 5;
+  const chance = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
+  const free = (x, z) => things.every(([a, b, r]) => Math.hypot(x - a, z - b) > r + 0.2);
+  assert.ok(free(out.x, out.y), 'getting up');
+  assert.ok(!free(seat.x, seat.z));
+  let from = out.clone();
+  for (let i = 0; i < 400; i++) {
+    const far = i % 2 ? 6 : 58;
+    const to = keepClear(new P(chance(-far, far), chance(-far, far * 0.6)), null);
+    assert.ok(free(to.x, to.y), `${to.x}, ${to.y}`);
+    let at = from;
+    for (const next of findWay(from.clone(), to.clone())) {
+      const steps = Math.ceil(at.distanceTo(next) / 0.05);
+      for (let k = 0; k <= steps; k++) {
+        const x = at.x + ((next.x - at.x) * k) / steps, z = at.y + ((next.y - at.y) * k) / steps;
+        if (steps) assert.ok(free(x, z), `from ${from.toArray()} to ${to.toArray()} through ${x.toFixed(2)}, ${z.toFixed(2)}`);
+      }
+      at = next;
+    }
+    assert.ok(at.distanceTo(to) < 1e-6, `no way from ${from.toArray()} to ${to.toArray()}`);
+    from = to;
+  }
 });

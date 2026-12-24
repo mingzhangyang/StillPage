@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { notebookSize, sizeOf, type Volume } from './books';
-import { buildHall, solid } from './hall';
 import { byKeys, middle } from './keys';
-import { HALL } from './light';
 import { type Pick, sheetOf } from './picks';
+import type { Breaker, Place, Stage } from './place';
 import { between } from './sky';
 import { placeText } from './text';
-import { AHEAD, DESK_VIEW, keepClear, READING, Walker } from './walk';
+import { Walker } from './walk';
 
-export type { Volume };
+export type { Breaker, Place, Volume };
 
 /** What the room asks of the page around it. */
 export interface Host {
@@ -25,6 +24,8 @@ export interface Host {
   shelf: HTMLElement;
   /** Opens the panel for light and sound; shown and hidden together with `mine`. */
   mood: HTMLButtonElement;
+  /** Leads to the other place; likewise. */
+  elsewhere: HTMLButtonElement;
   hint: HTMLElement;
   /** Names the book in the hand; holds `.bring` and `.back`. */
   card: HTMLElement;
@@ -32,10 +33,16 @@ export interface Host {
 
   /** The light to begin with: which hour it is, and whether the lamp on the desk is lit. */
   light: () => Light;
-  /** Something on the desk was touched. */
+  /** Something within reach was touched. */
   touch: (what: 'lamp' | 'clock') => void;
   /** Something happened that can be heard. */
   heard: (what: 'take' | 'put' | 'open') => void;
+  /** Waves are about to break. */
+  waves: (all: Breaker[]) => void;
+  /** What a message in a bottle says: some lines out of one of the books. */
+  letter: () => Promise<Letter | null>;
+  /** Have that book opened just there. */
+  follow: (letter: Letter) => void;
 
   /** Books of the library, in the order they stand on the shelves. */
   books: Volume[];
@@ -58,11 +65,12 @@ export interface Host {
   reset: (unit: number) => boolean;
   /** The text as a picture, `sharp` pixels to a pixel of `spread`. */
   draw: (sharp: number) => HTMLCanvasElement;
-  /** Title and a line about a book, and what can be done with it at the desk, if anything. */
+  /** Title and a line about a book, and what can be done with it: read its text, or something else with a name of its own, or nothing. */
   about: (id: string) => { title: string; line: string; bring: string };
 }
 
 export interface Light { hour: number; lamp: boolean }
+export interface Letter { id: string; words: string; from: string; lang: string }
 export interface Room {
   /** Let the light change to that of another hour, or of another lamp. */
   light: (to: Light) => void;
@@ -71,9 +79,10 @@ export interface Room {
   /** The reader's own books have changed: set out shelf and desk again, and look at the open book. */
   restock: (read: boolean) => Promise<void>;
   say: (text: string, ms?: number) => void;
+  /** Go somewhere else: the curtain falls, and nothing is left here. */
+  leave: () => Promise<void>;
 }
 
-const { FLOOR } = HALL;
 const WALK_KEYS = ['w', 'a', 's', 'd'];
 const ARROWS: Record<string, [number, number]> = { arrowleft: [0.16, 0], arrowright: [-0.16, 0], arrowup: [0, 0.16], arrowdown: [0, -0.16] };
 
@@ -83,28 +92,34 @@ const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms);
  * Browsers keep only a limited number of 3D contexts and drop the oldest, which
  * happens when many new tabs are open. Rebuild the room once its tab is seen again.
  */
-function watchContext(canvas: HTMLCanvasElement): void {
+function watchContext(canvas: HTMLCanvasElement, signal: AbortSignal): void {
   canvas.addEventListener('webglcontextlost', () => {
     if (!document.hidden) location.reload();
     else document.addEventListener('visibilitychange', () => location.reload(), { once: true });
-  });
+  }, { signal });
 }
 
-export async function enterRoom(host: Host): Promise<Room> {
-  const { canvas, print, look, mine, mood, hint, card, curtain } = host;
+/** Sit down somewhere: in the library or on the beach. */
+export async function enterRoom(host: Host, place: Place): Promise<Room> {
+  const { canvas, print, look, mine, mood, elsewhere, hint, card, curtain } = host;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
-  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMapping = place.tone;
   renderer.shadowMap.enabled = true;
+  const { grounds, rest, words } = place;
+  const { reading: READING, ahead: AHEAD, putting: PUTTING } = grounds;
+  /** Ends everything that goes on here when the reader leaves. */
+  const stay = new AbortController();
+  const { signal } = stay;
 
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 40);
-  const walker = new Walker(camera);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, place.far);
+  const walker = new Walker(camera, grounds);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const narrow = () => innerWidth < innerHeight;
 
-  let hall: Awaited<ReturnType<typeof buildHall>> | null = null;
+  let stage: Stage | null = null;
   let busy = true; // hands full: a book is on its way
   let holding: Pick | null = null;
-  let pending: Pick | null = null; // walking up to this book
+  let pending: (() => void) | null = null; // what the reader is walking over there for
   let keyed = false; // the reader uses the keyboard, not a pointer
   let keys: ReturnType<typeof byKeys> | null = null;
   let dawning = (_dt: number): boolean => false; // the light is changing
@@ -117,14 +132,14 @@ export async function enterRoom(host: Host): Promise<Room> {
     const n = host.books.findIndex((v) => v.id === first);
     return n >= 0 ? sizeOf(n, host.books[n].lang) : notebookSize();
   })();
-  const sheet = () => sheetOf(hall?.picks.opened?.size ?? size);
+  const sheet = () => sheetOf(stage?.picks.opened?.size ?? size);
   const unit = () => (innerHeight / walker.readingHeight) * (sheet().width / host.spread.width);
   const sharpness = () => THREE.MathUtils.clamp(unit() * Math.min(devicePixelRatio, 2) * 1.25, 1, 2);
   const layText = () => {
     // Only words that lie still under the eyes can be selected; screen readers always find them.
-    const there = !hall || (walker.overBook && hall.picks.flat);
+    const there = !stage || (walker.overBook && stage.picks.flat);
     if (print.classList.contains('away') === there) print.classList.toggle('away', !there);
-    if (there) placeText(print, host.spread, sheet(), camera, innerWidth, innerHeight);
+    if (there) placeText(print, host.spread, sheet(), camera, innerWidth, innerHeight, rest);
   };
 
   /* ---------- Drawing: only while something moves ---------- */
@@ -136,47 +151,55 @@ export async function enterRoom(host: Host): Promise<Room> {
   let last = 0;
   let frames = 0;
   let since = 0;
+  let idle = false; // nothing moves but what always does
   const render = (still: boolean) => {
-    if (!hall) return;
+    if (!stage) return;
     const over = walker.overBook;
     // A page at rest is worth every pixel of the screen.
-    const ratio = still && over ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5) * SHARPNESS[level];
+    const fine = Math.min(devicePixelRatio, 2) * (stage.live ? Math.max(SHARPNESS[level], 0.8) : 1);
+    const ratio = still && over ? fine : Math.min(devicePixelRatio, 1.5) * SHARPNESS[level];
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-    if (!over) hall.reflect(camera); // the floor is out of sight behind the desk
-    hall.detail(walker.neck);
-    renderer.render(hall.scene, camera);
+    stage.before(over, walker.neck);
+    renderer.render(stage.scene, camera);
   };
   const draw = (now: number) => {
+    // Waves do not need every frame the screen can show; over a page, on a slow machine, even fewer.
+    const pace = level > 1 && walker.overBook ? 62 : 30;
+    if (idle && last && now - last < pace) { frame = requestAnimationFrame(draw); return; }
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     let moving = walker.step(dt, calm.matches);
     label();
-    if (hall) {
+    let alive = false;
+    if (stage) {
       if (pending && !walker.walking) {
-        const k = pending;
+        const there = pending;
         pending = null;
-        void reach(k);
+        there();
         moving = true;
       }
-      if (hall.picks.tick(dt)) moving = true;
+      if (stage.picks.tick(dt)) moving = true;
       if (dawning(dt)) moving = true;
-      if (hall.picks.stirred) renderer.shadowMap.needsUpdate = true;
+      if (stage.picks.stirred) renderer.shadowMap.needsUpdate = true;
+      alive = stage.live?.(dt, walker.neck, !walker.seated) ?? false;
     }
     layText();
     render(!moving);
     frames++;
+    if (idle === moving) { idle = !moving; since = now; frames = 0; }
     if (now - since > 500) {
       if (last && frames > 1) {
-        slow = (frames * 1000) / (now - since) < 40 ? slow + 1 : 0;
+        slow = (frames * 1000) / (now - since) < (idle ? 720 / pace : 40) ? slow + 1 : 0;
         if (slow >= 3 && level < SHARPNESS.length - 1) { level++; slow = 0; }
       }
       since = now;
       frames = 0;
     }
-    last = moving ? now : 0;
-    frame = moving ? requestAnimationFrame(draw) : 0;
+    last = moving || alive ? now : 0;
+    frame = moving || alive ? requestAnimationFrame(draw) : 0;
   };
   const wake = () => {
-    if (frame) return;
+    idle = false;
+    if (frame || signal.aborted) return;
     since = performance.now();
     frames = 0;
     frame = requestAnimationFrame(draw);
@@ -184,9 +207,9 @@ export async function enterRoom(host: Host): Promise<Room> {
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
     walker.resize(innerWidth, innerHeight);
-    if (hall) {
-      hall.picks.arrange(narrow());
-      if (host.reset(unit())) hall.picks.setType(host.draw(sharpness()));
+    if (stage) {
+      stage.picks.arrange(narrow());
+      if (host.reset(unit())) stage.picks.setType(host.draw(sharpness()));
     }
     wake();
   };
@@ -202,15 +225,15 @@ export async function enterRoom(host: Host): Promise<Room> {
   };
   let told = false;
   const label = () => {
-    const text = !walker.seated ? '回到书桌' : walker.reading ? '抬头' : '低头看书';
+    const text = !walker.seated ? words.back : walker.reading ? words.up : words.down;
     if (look.textContent !== text) look.textContent = text;
-    look.hidden = !!holding || busy;
-    mine.hidden = look.hidden || !walker.seated || walker.reading;
-    mood.hidden = look.hidden || walker.reading;
+    look.hidden = !!holding || busy || !card.hidden;
+    mine.hidden = look.hidden || !walker.seated || walker.reading || place.id !== 'hall';
+    mood.hidden = elsewhere.hidden = look.hidden || walker.reading;
     keys?.show(!look.hidden && !walker.reading);
     if (!told && !walker.reading && !busy) {
       told = true;
-      say(keyed ? '按 Tab 选一本书 · 用 WASD 走动' : '点击地面走过去 · 垂着红丝带的书可以取下来', 9000);
+      say(keyed ? words.keyed : words.around, 9000);
     }
   };
 
@@ -220,25 +243,28 @@ export async function enterRoom(host: Host): Promise<Room> {
   host.open(first, unit());
   layText();
   document.body.classList.add('placed');
-  addEventListener('resize', resize);
+  addEventListener('resize', resize, { signal });
   resize();
 
   /* ---------- Building the room ---------- */
 
   let fresh = true; // the text on the page is not on paper yet
-  const built = await buildHall(renderer, camera, host.books, host.ownRoom, host.notebook, (volume) => {
-    if (!fresh) host.open(volume.id, unit());
-    fresh = false;
-    return host.draw(sharpness());
+  const built = await place.build({
+    renderer, camera, books: host.books, own: host.ownRoom, notebook: host.notebook, calm: () => calm.matches,
+    print(volume) {
+      if (!fresh) host.open(volume.id, unit());
+      fresh = false;
+      return host.draw(sharpness());
+    },
   });
-  const { scene, picks } = built;
+  const { picks } = built;
   const byId = (id: string) => picks.list.find((k) => k.volume.id === id)!;
   const setOut = () => {
     built.shelve(host.own(), host.desk().includes(host.notebook.id));
     picks.lay(host.desk().map(byId));
   };
   picks.quick = calm.matches;
-  calm.addEventListener('change', () => { picks.quick = calm.matches; });
+  calm.addEventListener('change', () => { picks.quick = calm.matches; wake(); }, { signal });
   picks.arrange(narrow());
   setOut();
   walker.step(0);
@@ -256,33 +282,23 @@ export async function enterRoom(host: Host): Promise<Room> {
     built.setLight(shown.hour, shown.lamp);
     if (change.t < 1) return true;
     change = null;
-    mirrorHall();
+    built.settled?.();
     return true;
   };
 
-  // Brass and gilding reflect this hall, seen from beside the desk. An empty stand-in of the
-  // same size lets the shaders be prepared just once, and in the background: first for the
-  // pictures taken of the hall, then for the screen.
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const blank = pmrem.fromScene(new THREE.Scene());
-  scene.environment = blank.texture;
-  renderer.setRenderTarget(built.mirror);
-  const forPictures = renderer.compileAsync(scene, camera);
-  renderer.setRenderTarget(null);
-  await Promise.all([forPictures, renderer.compileAsync(scene, camera)]);
-  let around: THREE.WebGLRenderTarget = blank;
-  const mirrorHall = () => {
-    const old = around;
-    around = pmrem.fromScene(scene, 0, 0.05, 40, { position: new THREE.Vector3(0, 0.6, -1.1) });
-    scene.environment = around.texture;
-    old.dispose();
-  };
-  mirrorHall();
-  hall = built;
+  await built.prepare();
+  stage = built;
   busy = false;
+  built.live?.(0, walker.neck, false);
   render(false);
-  watchContext(canvas);
+  watchContext(canvas, signal);
   wake();
+
+  if (built.waves) {
+    const EACH = 500;
+    const listen = window.setInterval(() => { if (!document.hidden) host.waves(built.waves!(EACH / 1000, walker.neck)); }, EACH);
+    signal.addEventListener('abort', () => clearInterval(listen));
+  }
 
   /* ---------- What the pointer means ---------- */
 
@@ -294,48 +310,26 @@ export async function enterRoom(host: Host): Promise<Room> {
   const pickAt = (e: PointerEvent): Pick | null => {
     const ray = cast(e);
     let limit = 10;
-    for (const box of solid) {
+    for (const box of built.solid) {
       const at = ray.intersectBox(box, new THREE.Vector3());
       if (at) limit = Math.min(limit, at.distanceTo(ray.origin));
     }
     return picks.hit(ray, e.pointerType !== 'mouse', limit)?.pick ?? null;
   };
-  /** The lamp or the clock, if it is within arm's reach and in front of everything else. */
-  const thingAt = (e: PointerEvent): 'lamp' | 'clock' | null => {
+  /** What can be used, if nothing is in front of it; what is not within arm's reach only if there is a place to stand for it. */
+  type What = keyof ReturnType<Stage['useful']>;
+  const thingAt = (e: PointerEvent): { what: What; far: number } | null => {
     const ray = cast(e);
-    let near = Math.min(3.2, picks.hit(ray, false)?.far ?? Infinity);
-    let found: 'lamp' | 'clock' | null = null;
-    for (const what of ['lamp', 'clock'] as const) {
-      const { at, reach } = built.useful[what];
+    let near = picks.hit(ray, false)?.far ?? Infinity;
+    let found: { what: What; far: number } | null = null;
+    for (const [what, { at, reach, stand }] of Object.entries(built.useful()) as [What, NonNullable<ReturnType<Stage['useful']>[What]>][]) {
       const local = ray.clone().applyMatrix4(at.clone().invert());
       for (const box of reach) {
         const far = local.intersectBox(box, new THREE.Vector3())?.distanceTo(local.origin) ?? Infinity;
-        if (far < near) { near = far; found = what; }
+        if (far < Math.min(near, stand ? 30 : 3.2)) { near = far; found = { what, far }; }
       }
     }
     return found;
-  };
-  /** Where a click on the floor leads: that way, up to the first thing in between. */
-  const spotAt = (e: PointerEvent): THREE.Vector2 => {
-    const ray = cast(e);
-    const { neck } = walker;
-    const p = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLOOR), new THREE.Vector3()) ?? ray.at(6, new THREE.Vector3());
-    const way = new THREE.Vector2(p.x - neck.x, p.z - neck.z);
-    if (way.length() > 12) way.setLength(12);
-    const at = new THREE.Vector2(neck.x, neck.z);
-    const stride = way.clone().setLength(0.08);
-    for (let i = 0; i < way.length() / 0.08; i++) {
-      const next = at.clone().add(stride);
-      const stopped = keepClear(next.clone(), at, 0.02).distanceTo(next) > 0.001;
-      const atDesk = at.y > -0.95 && Math.abs(at.x) < 1.25;
-      if (stopped && !atDesk) break;
-      at.copy(next);
-    }
-    return at;
-  };
-  const onDesk = (e: PointerEvent) => {
-    const at = cast(e).intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    return !!at && Math.abs(at.x) < 0.95 && at.z > -0.62;
   };
 
   /* ---------- Looking around ---------- */
@@ -364,7 +358,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       e.preventDefault();
       getSelection()?.empty();
     }
-  });
+  }, { signal });
   addEventListener('pointermove', (e) => {
     if (!drag && e.pointerType === 'mouse' && !busy) {
       const free = !holding && !overPanel(e) && !overText(e);
@@ -382,7 +376,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     drag.x = e.clientX;
     drag.y = e.clientY;
     wake();
-  });
+  }, { signal });
   const release = (e: PointerEvent) => {
     if (drag?.id !== e.pointerId) return;
     const click = drag.far < 6 && e.type === 'pointerup';
@@ -392,21 +386,19 @@ export async function enterRoom(host: Host): Promise<Room> {
     wake();
     if (!click || busy) return;
     const k = pickAt(e);
+    if (letter) { castOff(); return; }
     if (holding) {
       if (k !== holding) void putBack();
       return;
     }
     const thing = thingAt(e);
-    if (thing) { host.touch(thing); return; }
+    if (thing) { use(thing.what, thing.far); return; }
     pending = null;
     if (k) void choose(k);
-    else if (!walker.seated || !onDesk(e)) {
-      const at = spotAt(e);
-      void go(at.x, at.y);
-    }
+    else if (walker.reading) { if (!built.atSeat(cast(e))) walker.lookAt(0, AHEAD); } else if (!walker.seated || !built.atSeat(cast(e))) void go(built.spotAt(cast(e), walker.neck));
   };
-  addEventListener('pointerup', release);
-  addEventListener('pointercancel', release);
+  addEventListener('pointerup', release, { signal });
+  addEventListener('pointercancel', release, { signal });
 
   addEventListener(
     'wheel',
@@ -417,7 +409,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       walker.turn(-e.deltaX * px * 0.0012, -e.deltaY * px * 0.0012);
       wake();
     },
-    { passive: false },
+    { passive: false, signal },
   );
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || within(e, 'dialog')) return;
@@ -429,7 +421,8 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (key in ARROWS || WALK_KEYS.includes(key)) keyed = true;
     if (key === 'escape' || key === 'home') {
       if (busy) return;
-      if (holding) void putBack();
+      if (letter) castOff();
+      else if (holding) void putBack();
       else if (!walker.seated) void sitDown();
       else walker.lookAt(0, READING);
     } else if (WALK_KEYS.includes(key) || (key in ARROWS && !walker.seated)) {
@@ -437,14 +430,17 @@ export async function enterRoom(host: Host): Promise<Room> {
       pending = null;
       keys?.leave();
       walker.keys.add(key);
+      if (letter) castOff();
       if (holding) void putBack();
     } else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
     else return;
     e.preventDefault();
     wake();
-  });
-  addEventListener('keyup', (e) => walker.keys.delete(e.key.toLowerCase()));
-  addEventListener('blur', () => walker.keys.clear());
+  }, { signal });
+  addEventListener('keyup', (e) => walker.keys.delete(e.key.toLowerCase()), { signal });
+  addEventListener('blur', () => walker.keys.clear(), { signal });
+  // A tab that comes back into view goes on where it was.
+  document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) wake(); }, { signal });
 
   /* ---------- Books in the hand and on the desk ---------- */
 
@@ -479,8 +475,8 @@ export async function enterRoom(host: Host): Promise<Room> {
   };
 
   /** Walk over there, or simply be there where motion is unwelcome. */
-  const go = async (x: number, z: number) => {
-    walker.walkTo(x, z);
+  const go = async (to: THREE.Vector2) => {
+    walker.walkTo(to.x, to.y);
     wake();
     if (!calm.matches) return;
     busy = true;
@@ -505,7 +501,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     if (k.where === 'desk') {
       if (!walker.seated) await sitDown();
       busy = true;
-      if (walker.reading) walker.lookAt(0, DESK_VIEW);
+      if (walker.reading) walker.lookAt(0, PUTTING);
       wake();
       await host.ready(k.volume.id);
       host.place(k.volume.id);
@@ -516,34 +512,103 @@ export async function enterRoom(host: Host): Promise<Room> {
       wake();
       return;
     }
-    const out = new THREE.Vector3(0, 0, 1).applyQuaternion(k.home.q);
-    const from = new THREE.Vector3(walker.neck.x - k.home.p.x, 0, walker.neck.z - k.home.p.z);
-    if (!walker.seated && from.dot(out) > 0.4 && from.length() < 1.6) { void reach(k); return; }
-    await go(k.home.p.x + out.x * 0.92, k.home.p.z + out.z * 0.92);
-    pending = k;
+    const stand = built.standFor(k, walker.neck, walker.seated);
+    if (!stand) { void reach(k); return; }
+    await go(stand);
+    pending = () => void reach(k);
     wake();
   };
 
   const reach = async (k: Pick) => {
     busy = true;
-    const { title, line, bring: verb } = host.about(k.volume.id);
+    const { title, line, bring } = host.about(k.volume.id);
+    const verb = bring && (bring === 'text' ? words.bring : bring);
     if (verb) void host.ready(k.volume.id);
     hint.classList.remove('on');
     walker.halt();
-    walker.face(k.home.p.clone().add(new THREE.Vector3(0, k.size.y / 2, 0)));
+    walker.face(middle(k, rest));
     wake();
     host.heard('take');
     await picks.take(k);
     holding = k;
     busy = false;
+    hold(title, line, k.volume.lang, verb, words.away);
+    wake();
+  };
+  /** What the card says about the thing in the hand. */
+  const hold = (title: string, line: string, lang: string, verb: string, other: string) => {
     card.querySelector('b')!.textContent = title;
     card.querySelector('span')!.textContent = line;
-    card.lang = k.volume.lang;
+    card.lang = lang;
     card.hidden = false;
-    const button = card.querySelector<HTMLButtonElement>('.bring')!;
+    card.classList.toggle('letter', !!letter);
+    const [button, back] = ['.bring', '.back'].map((b) => card.querySelector<HTMLButtonElement>(b)!);
     button.textContent = verb;
     button.hidden = !verb;
-    (verb ? button : card.querySelector<HTMLButtonElement>('.back')!).focus({ preventScroll: true });
+    back.textContent = other;
+    (verb ? button : back).focus({ preventScroll: true });
+  };
+
+  /* ---------- What lies about ---------- */
+
+  let letter: Letter | null = null;
+  /** Use something, going over to it first if need be. */
+  const use = (what: What, far: number) => {
+    if (what === 'lamp' || what === 'clock') { host.touch(what); return; }
+    const act = what === 'bottle' ? () => void uncork() : () => void rummage();
+    const { stand } = built.useful()[what]!;
+    if (stand && far > 2.6) void go(stand).then(() => { pending = act; wake(); });
+    else act();
+  };
+  /** Any book out of the basket that can be read, or read about in the notebook. */
+  const rummage = async () => {
+    const inside = picks.list.filter((k) => k.where === 'shelf' && k.volume.id !== host.notebook.id && host.about(k.volume.id).bring);
+    if (busy || holding || !inside.length) return;
+    await reach(inside[Math.floor(Math.random() * inside.length)]);
+  };
+  /** A message in a bottle. */
+  const uncork = async () => {
+    const it = built.useful().bottle;
+    if (busy || holding || !it) return;
+    busy = true;
+    walker.halt();
+    // The letter will cover the lower half of the view: keep the bottle above it.
+    walker.face(new THREE.Vector3(0, -1.1, 0).applyMatrix4(it.at));
+    hint.classList.remove('on');
+    wake();
+    const [found] = await Promise.all([host.letter(), wait(calm.matches ? 0 : 500)]);
+    busy = false;
+    if (!found) { say('瓶子里的纸已经看不清了'); return; }
+    host.heard('open');
+    letter = found;
+    hold(found.words, found.from, found.lang, '回去接着读', '放回海里');
+    wake();
+  };
+  const castOff = () => {
+    letter = null;
+    card.hidden = true;
+    built.castOff?.();
+    host.heard('put');
+    goOn();
+    wake();
+  };
+  /** Back at the seat, the book the lines are from lies open just there. */
+  const readOn = async (found: Letter) => {
+    busy = true;
+    letter = null;
+    card.hidden = true;
+    host.follow(found);
+    host.place(found.id);
+    await cover(true);
+    built.castOff?.();
+    setOut();
+    walker.sitDown(PUTTING);
+    picks.tick(0);
+    wake();
+    await cover(false);
+    walker.lookAt(0, READING);
+    busy = false;
+    goOn();
     wake();
   };
 
@@ -568,7 +633,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     const there = notes.where === 'open';
     host.place(notes.volume.id);
     if (there) picks.reprint();
-    walker.sitDown(DESK_VIEW);
+    walker.sitDown(PUTTING);
     picks.tick(0);
     wake();
     await cover(false);
@@ -579,6 +644,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     wake();
   };
   const bring = async () => {
+    if (letter && !busy) { await readOn(letter); return; }
     const k = holding;
     if (!k || busy) return;
     busy = true;
@@ -588,7 +654,7 @@ export async function enterRoom(host: Host): Promise<Room> {
     holding = null;
     const gone = host.place(k.volume.id).map(byId);
     picks.makeRoom(gone);
-    walker.sitDown(DESK_VIEW);
+    walker.sitDown(PUTTING);
     picks.tick(0);
     wake();
     await cover(false);
@@ -599,18 +665,18 @@ export async function enterRoom(host: Host): Promise<Room> {
     walker.lookAt(0, READING);
     busy = false;
     goOn();
-    if (gone.length) say(`桌上放不下了，${host.about(gone[0].volume.id).title}已放回书架`);
+    if (gone.length) say(words.full(host.about(gone[0].volume.id).title));
     wake();
   };
-  card.querySelector('.bring')!.addEventListener('click', () => void bring());
-  card.querySelector('.back')!.addEventListener('click', () => void putBack());
+  card.querySelector('.bring')!.addEventListener('click', () => void bring(), { signal });
+  card.querySelector('.back')!.addEventListener('click', () => { if (letter) castOff(); else void putBack(); }, { signal });
   look.addEventListener('click', (e) => {
     if (busy) return;
     keyed = e.detail === 0;
     if (!walker.seated) void sitDown();
     else walker.lookAt(0, walker.reading ? AHEAD : READING);
     wake();
-  });
+  }, { signal });
 
   let taught = false;
   keys = byKeys(host.shelf, {
@@ -618,13 +684,14 @@ export async function enterRoom(host: Host): Promise<Room> {
     list: picks.list,
     stock: host.books.length,
     about: host.about,
+    rest, solid: built.solid, order: built.order, near: words.near, signal,
     onFocus(k) {
       if (!k) { point(null); return; }
       keyed = true;
       // Another one after all.
       if (pending) { pending = null; walker.halt(); }
       point(k);
-      walker.face(middle(k));
+      walker.face(middle(k, rest));
       wake();
       if (!taught) say('← → 换一本 · 回车取书', 6000);
       taught = true;
@@ -637,10 +704,8 @@ export async function enterRoom(host: Host): Promise<Room> {
     },
   });
 
-  if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene, camera, walker, picks, hall: built, solid, wake, choose, bring, putBack, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: pending?.volume.id ?? null }) } });
-
-  return {
-    get free() { return !busy && !holding; },
+  const room: Room = {
+    get free() { return !busy && !holding && !letter; },
     light({ hour, lamp }) {
       const to = { hour, lamp: +lamp };
       const far = Math.abs(between(shown.hour, hour, 1) - shown.hour) > 0.02;
@@ -653,7 +718,7 @@ export async function enterRoom(host: Host): Promise<Room> {
       busy = true;
       await Promise.all([cover(true), host.ready(host.desk()[0])]);
       setOut();
-      walker.sitDown(read ? DESK_VIEW : AHEAD);
+      walker.sitDown(read ? PUTTING : AHEAD);
       picks.tick(0);
       wake();
       await cover(false);
@@ -661,5 +726,19 @@ export async function enterRoom(host: Host): Promise<Room> {
       busy = false;
       wake();
     },
+    async leave() {
+      busy = true;
+      label();
+      hint.classList.remove('on');
+      await cover(true);
+      stay.abort();
+      cancelAnimationFrame(frame);
+      host.shelf.replaceChildren();
+      host.shelf.hidden = true;
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
   };
+  if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene: built.scene, camera, walker, picks, stage: built, wake, use, uncork, shown: () => shown, light: room.light, choose, bring, putBack, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: !!pending, letter }) } });
+  return room;
 }

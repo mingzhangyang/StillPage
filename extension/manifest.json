@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "StillPage · 静页",
   "version": "0.0.0",
-  "description": "Open a new tab and sit down at a library desk with an open book. 打开新标签页，坐到图书馆的书桌前。",
+  "description": "An open book in every new tab: at a library desk, or on a lounger by the sea. 打开新标签页，坐到图书馆的书桌前，或躺到海边看书。",
   "minimum_chrome_version": "114",
   "icons": {
     "16": "icons/16.png",

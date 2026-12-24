@@ -12,12 +12,17 @@
 > | `desk.ts` | 每日一书、桌面上的书和笔记本、自己的书及其本地存储 | library, notebooks |
 > | `page.ts` | 排一个对开页，书页或笔记本；同一份版面既画到书页上，也铺成可选择的文字 | library, notebooks, places（均为类型） |
 > | `panel.ts` | “放入我的书”面板 | desk, notebooks |
-> | `ambience.ts` | 时段、台灯和声音的偏好及其本地存储 | 无 |
+> | `ambience.ts` | 所在的地方，时段、灯和各处声音的偏好，及其本地存储 | 无 |
 > | `mood.ts` | “光线与声音”面板 | ambience |
-> | `sound.ts` | 循环声与翻书声的加载、播放和停止 | ambience（仅类型） |
-> | `room/` | 3D 大厅、行走、取书；不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
+> | `sound.ts` | 循环声、翻书声、逐个海浪与鸟鸣的加载、播放和停止 | ambience（仅类型） |
+> | `room/` | `index.ts` 是两处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆。不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
+> | `shore/` | 沙滩。`index.ts` 与 `room/hall.ts` 一样实现 `room/place.ts` 的 `Place`：外壳要什么，它就给什么 | room；three |
 >
-> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts` 与 `room/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
+> **加一个地方** 就是再写一个 `Place`：书放在哪里（`rest`）、人能走到哪里（`Grounds`）、按钮上的话（`words`），以及搭建场景的 `build`（返回 `Stage`）。外壳和 `main.ts` 之外不需要知道更多。
+>
+> 沙滩的海岸线、地面高度和浪的到达时间在 `src/shore/coast.ts` 里各写了两遍：一遍 TypeScript，一遍 GLSL（`COAST`），修改时要同步。大气散射、海面和沙都在各自的着色器里实时计算，没有预先烘焙的光照。
+>
+> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/` 与 `shore/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
 > **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web`。Chrome 扩展已改为打包图书馆本身（`npm run build:extension`，输出到 `dist/extension`），下文关于实验台扩展入口的内容不再适用。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
 

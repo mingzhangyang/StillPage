@@ -1,10 +1,11 @@
-import { Ambience } from './ambience';
+import { Ambience, isPlace, type Where } from './ambience';
 import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
 import type { Book } from './library';
 import { heard, setUpMood } from './mood';
 import { compose, copyWhole, draw, flow, lay, leaf, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
-import { lastPage, read } from './places';
+import { lastPage, quote, read } from './places';
+import type { Host, Letter, Room } from './room';
 import { Player } from './sound';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,7 +21,7 @@ function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
 
 /* ---------- Which book, and where it lies open ---------- */
 
-/** `?p=<id>` opens a book, `&page=<n>` at that page. */
+/** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore` or `?s=hall` says where. */
 const asked = new URLSearchParams(location.search);
 /** Excerpts had addresses before the library had whole books. */
 const FORMER: Record<string, string> = { 'xue-er': 'lun-yu', 'wei-zheng': 'lun-yu' };
@@ -92,6 +93,8 @@ const named = (p: Passage) => {
 /* ---------- Light and sound ---------- */
 
 const ambience = new Ambience(storage('localStorage'));
+const scene = asked.get('s');
+if (isPlace(scene)) ambience.place = scene;
 const player = new Player(`${import.meta.env.BASE_URL}sound/`);
 const light = () => ({ hour: ambience.hour(new Date()), lamp: ambience.lamp });
 
@@ -116,105 +119,193 @@ function whenVisible(): Promise<void> {
   );
 }
 
-copyWhole(text);
-byId('room').addEventListener('webglcontextlost', () => {
-  try {
-    if (open.page) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
-  } catch { /* then it is another page */ }
-});
+/* ---------- A message in a bottle ---------- */
 
-/** What the lamp and the clock on the desk do when they are touched. */
+let washedUp: { id: string; passage: Passage } | null = null;
+async function letter(): Promise<Letter | null> {
+  const others = desk.books.filter((b) => !desk.ids.includes(b.id));
+  for (let tries = 0; tries < 6; tries++) {
+    const book = others[Math.floor(Math.random() * others.length)];
+    try {
+      const at = await read(book, 2 * Math.ceil(Math.random() * (lastPage(book) / 2)) || 2);
+      const words = quote(at, book.lang, Math.random());
+      if (!words) continue;
+      washedUp = { id: book.id, passage: { ...book, ...at } };
+      return { id: book.id, words, from: `${nameOf(book)} ${book.author}`, lang: book.lang };
+    } catch (error) {
+      console.warn('No letter:', error);
+      return null;
+    }
+  }
+  return null;
+}
+
+/* ---------- The library and the beach ---------- */
+
+copyWhole(text);
+
+/** What the lamp and the clock do when they are touched. */
 const touched = { lamp: () => {}, clock: () => {} };
 
-// Without WebGL, or if the room fails to load, the page is still there to read.
-whenVisible()
-  .then(() => Promise.all([import('./room'), ready(desk.ids[0])]))
-  .then(([{ enterRoom }]) =>
-    enterRoom({
-      canvas: byId<HTMLCanvasElement>('room'),
-      print,
-      spread: SPREAD,
-      look: byId<HTMLButtonElement>('look'),
-      mine: byId<HTMLButtonElement>('mine'),
-      shelf: byId('shelf'),
-      mood: byId<HTMLButtonElement>('mood'),
-      light,
-      touch: (what) => touched[what](),
-      heard: (what) => player.hear(what),
-      hint: byId('hint'),
-      card: byId('card'),
-      curtain: byId('curtain'),
-      books: desk.books,
-      own: () => desk.mine,
-      ownRoom: SHELF,
-      notebook: NOTEBOOK,
-      turnTo: (id) => desk.turnTo(id),
-      desk: () => desk.ids,
-      place(id) {
-        const gone = desk.open(id);
-        desk.save();
-        for (const other of gone) places.delete(other);
-        return gone;
-      },
-      ready,
-      open(id, unit) {
-        open = passage(id);
-        scale = scaleFor(unit);
-        named(open);
-        set();
-      },
-      reset(unit) {
-        if (scaleFor(unit) === scale) return false;
-        scale = scaleFor(unit);
-        set();
-        return true;
-      },
-      draw: (sharp) => draw(spread, sharp),
-      about(id) {
-        const own = desk.own(id);
-        const book = desk.book(id);
-        return {
-          title: nameOf(book),
-          line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · '),
-          bring: !own ? '带回桌上' : own.marks.length ? '翻开笔记' : '',
-        };
-      },
-    }),
-  )
-  .then((room) => {
-    setUpPanel(byId<HTMLDialogElement>('import'), byId<HTMLButtonElement>('mine'), desk, room);
-    const change = () => room.light(light());
-    const sound = async () => {
-      const well = await player.play(ambience.on ? ambience.sounds : [], ambience.volume);
-      if (!well) room.say('有的声音没有取到，请检查网络后再试');
+const host: Host = {
+  canvas: byId<HTMLCanvasElement>('room'),
+  print,
+  spread: SPREAD,
+  look: byId<HTMLButtonElement>('look'),
+  mine: byId<HTMLButtonElement>('mine'),
+  shelf: byId('shelf'),
+  mood: byId<HTMLButtonElement>('mood'),
+  elsewhere: byId<HTMLButtonElement>('elsewhere'),
+  light,
+  touch: (what) => touched[what](),
+  heard: (what) => player.hear(what),
+  waves: (all) => player.waves(all),
+  letter,
+  follow({ id }) { if (washedUp?.id === id) places.set(id, washedUp.passage); },
+  hint: byId('hint'),
+  card: byId('card'),
+  curtain: byId('curtain'),
+  books: desk.books,
+  own: () => desk.mine,
+  ownRoom: SHELF,
+  notebook: NOTEBOOK,
+  turnTo: (id) => desk.turnTo(id),
+  desk: () => desk.ids,
+  place(id) {
+    const gone = desk.open(id);
+    desk.save();
+    for (const other of gone) places.delete(other);
+    return gone;
+  },
+  ready,
+  open(id, unit) {
+    open = passage(id);
+    scale = scaleFor(unit);
+    named(open);
+    set();
+  },
+  reset(unit) {
+    if (scaleFor(unit) === scale) return false;
+    scale = scaleFor(unit);
+    set();
+    return true;
+  },
+  draw: (sharp) => draw(spread, sharp),
+  about(id) {
+    const own = desk.own(id);
+    const book = desk.book(id);
+    return {
+      title: nameOf(book),
+      line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · '),
+      bring: !own ? 'text' : own.marks.length ? '翻开笔记' : '',
     };
-    const { open: openMood } = setUpMood(byId<HTMLDialogElement>('ambience'), byId<HTMLButtonElement>('mood'), ambience, change, () => void sound());
+  },
+};
+
+const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore') };
+const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['hall', '回图书馆'] };
+let room: Room;
+
+/** Show the plain page: without WebGL, or if the room fails to load, it is still there to read. */
+function flatten(error: unknown): void {
+  console.warn('Showing the page without the room:', error);
+  open ??= passage(desk.ids[0]);
+  named(open);
+  flow(text, open);
+  document.body.classList.add('flat');
+}
+
+async function enter(where: Where): Promise<void> {
+  const { classList, dataset } = document.body;
+  dataset.place = where;
+  classList.add('loading');
+  host.elsewhere.textContent = OTHER[where][1];
+  host.canvas.addEventListener('webglcontextlost', () => {
+    try {
+      if (open.page && !document.body.classList.contains('leaving')) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
+    } catch { /* then it is another page */ }
+  });
+  try {
+    const [{ enterRoom }, { place }] = await Promise.all([import('./room'), PLACES[where](), ready(desk.ids[0])]);
+    host.curtain.classList.remove('on');
+    room = await enterRoom(host, place);
+  } finally {
+    classList.remove('loading');
+  }
+}
+
+/** Get up from the desk and go to the sea, or the other way round, with the book open at the same page. */
+async function goElsewhere(): Promise<void> {
+  if (!room.free) return;
+  document.body.classList.add('leaving');
+  await room.leave();
+  // The old canvas belongs to what was drawn on it.
+  const canvas = host.canvas.cloneNode() as HTMLCanvasElement;
+  host.canvas.replaceWith(canvas);
+  host.canvas = canvas;
+  document.body.classList.remove('leaving', 'placed');
+  [ambience.place] = OTHER[ambience.place];
+  ambience.save();
+  void sound();
+  try {
+    await enter(ambience.place);
+    room.light(light());
+  } catch (error) {
+    host.curtain.classList.remove('on');
+    flatten(error);
+  }
+}
+
+const change = () => room.light(light());
+let night = false;
+const sound = async () => {
+  const { hour } = light();
+  night = hour > 18.2 || hour < 5.9;
+  const well = await player.play(ambience.on ? ambience.sounds : [], ambience.volume, night);
+  if (!well) room.say('有的声音没有取到，请检查网络后再试');
+};
+
+whenVisible()
+  .then(() => enter(ambience.place))
+  .then(() => {
+    /** Whichever it is just now. */
+    const here = {
+      get free() { return !document.body.classList.contains('loading') && room.free; },
+      restock: (yes: boolean) => room.restock(yes),
+      say: (words: string, ms?: number) => room.say(words, ms),
+      get shelf() { return ambience.place === 'hall' ? '右手边第一排书架' : '图书馆右手边第一排书架'; },
+    };
+    setUpPanel(byId<HTMLDialogElement>('import'), byId<HTMLButtonElement>('mine'), desk, here);
+    const { open: openMood } = setUpMood(byId<HTMLDialogElement>('ambience'), byId<HTMLButtonElement>('mood'), ambience, () => {
+      change();
+      void sound();
+    }, () => void sound());
     touched.lamp = () => {
       ambience.lamp = !ambience.lamp;
       ambience.save();
       change();
     };
     touched.clock = openMood;
+    host.elsewhere.addEventListener('click', () => void goElsewhere());
     addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]') || document.body.classList.contains('loading')) return;
       const key = e.key.toLowerCase();
       if (key === 'l') {
         touched.lamp();
-        room.say(ambience.lamp ? '台灯已开' : '台灯已关', 1800);
+        room.say(`${ambience.place === 'hall' ? '台灯' : '提灯'}已${ambience.lamp ? '开' : '关'}`, 1800);
       } else if (key === 'm') {
         ambience.play(!ambience.on);
         void sound();
         room.say(heard(ambience), 2600);
       }
     });
-    follow(change);
+    follow(() => {
+      if (document.body.classList.contains('loading')) return;
+      change();
+      // At nightfall other creatures are heard.
+      const { hour } = light();
+      if (ambience.on && night !== (hour > 18.2 || hour < 5.9)) void sound();
+    });
     room.say('拖动环顾四周 · 滚轮抬头低头', 5000);
   })
-  .catch((error: unknown) => {
-    console.warn('Showing the page without the room:', error);
-    open ??= passage(desk.ids[0]);
-    named(open);
-    flow(text, open);
-    document.body.classList.add('flat');
-  })
-  .finally(() => document.body.classList.remove('loading'));
+  .catch(flatten);

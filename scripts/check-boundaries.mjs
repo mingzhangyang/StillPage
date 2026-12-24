@@ -4,16 +4,17 @@ import ts from 'typescript';
 
 const allowed = {
   // The reading room: src/main.ts brings the books, their pages and the 3D scene together.
-  main: ['ambience', 'desk', 'library', 'mood', 'page', 'panel', 'places', 'room', 'sound'],
+  main: ['ambience', 'desk', 'library', 'mood', 'page', 'panel', 'places', 'room', 'shore', 'sound'],
   ambience: [], mood: ['ambience'], sound: ['ambience'],
   notebooks: [], library: [], lengths: [], places: ['lengths', 'library'], desk: ['library', 'notebooks'],
   page: ['library', 'notebooks', 'places'], panel: ['desk', 'notebooks'], room: ['room'],
+  shore: ['shore', 'room'],
   // The design atelier.
   platform: ['platform', 'app'],
   app: ['app', 'reader', 'scenes', 'design'],
   reader: ['reader'], scenes: ['scenes'], design: ['design'],
 };
-const externals = { room: ['three'] };
+const externals = { room: ['three'], shore: ['three'] };
 const root = path.resolve('src');
 const layerOf = file => path.relative(root, file).split(path.sep)[0].replace(/\.ts$/, '');
 async function walk(dir) {
