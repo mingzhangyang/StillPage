@@ -5,7 +5,7 @@ import type { Sound } from './ambience';
  * is loaded, and no sound is made, before the reader asks for it. Tabs out of sight are silent.
  */
 
-/** Seconds a loop takes, as printed by scripts/sound.py, scripts/shore/sound.py and scripts/woods/sound.py, and how loud it is beside the others. */
+/** Seconds a loop takes, as printed by scripts/sound.py, scripts/shore/sound.py, scripts/woods/sound.py and scripts/summit/sound.py, and how loud it is beside the others. */
 const LOOPS = {
   rain: { length: 44.4, gain: 0.9 },
   fire: { length: 28.6635, gain: 1.1 },
@@ -15,6 +15,8 @@ const LOOPS = {
   crickets: { length: 10.1, gain: 0.7 },
   brook: { length: 36, gain: 0.8 },
   leaves: { length: 38, gain: 0.8 },
+  wind: { length: 46, gain: 0.8 },
+  chimes: { length: 58, gain: 0.7 },
 };
 type Loop = keyof typeof LOOPS;
 /** The files go on for a little longer than the loop: from here on it can go round. */
@@ -27,7 +29,9 @@ const PAGES = {
 };
 /** The same for tea.mp3. */
 const TEA = { sip: [[0, 3.6]], pour: [[3.8, 5]] };
-export type Deed = keyof typeof PAGES | keyof typeof TEA;
+/** The bell on the summit, how long it takes to come back from the mountains and die away, and how long the beam takes to reach it. */
+const BELL = [0, 15.5], REACHED = 0.8;
+export type Deed = keyof typeof PAGES | keyof typeof TEA | 'bell';
 /** The same for single waves in waves.mp3, and for the calls in gulls.mp3 and birds.mp3: the owls' come last. */
 const WAVES = [[0, 7.4], [7.7, 7], [15, 6.6], [21.9, 6.4]];
 const CALLS = [[0, 5.49], [5.69, 6.42], [12.32, 3.16], [15.67, 3.05], [18.92, 2.73]];
@@ -37,14 +41,16 @@ const OWLS = [[23.14, 6.65], [29.99, 2.3]];
 const FALL = 1.1;
 export interface Breaker { after: number; size: number; side: number }
 
-type File = Loop | 'pages' | 'tea' | 'waves' | 'gulls' | 'birds';
+type File = Loop | 'pages' | 'tea' | 'waves' | 'gulls' | 'birds' | 'bell';
 /** What has to be fetched for a sound. Gulls sleep at night, and crickets sing; in the woods an owl calls. */
 const filesFor = (sound: Sound, night: boolean): File[] => {
   if (sound === 'waves') return ['sea', 'waves'];
   if (sound === 'gulls' && night) return ['crickets'];
   if (sound === 'birds' && night) return ['crickets', 'birds'];
-  // Who wants to hear the pages hears the cup as well.
-  if (sound === 'pages') return ['pages', 'tea'];
+  // The same wind goes through every wood.
+  if (sound === 'pines') return ['leaves'];
+  // Who wants to hear the pages hears the cup and the bell as well.
+  if (sound === 'pages') return ['pages', 'tea', 'bell'];
   return [sound];
 };
 const isLoop = (file: File): file is Loop => Object.hasOwn(LOOPS, file);
@@ -88,17 +94,18 @@ export class Player {
     this.rest();
     clearTimeout(this.calling);
     if (sounds.includes('gulls') || sounds.includes('birds')) this.calling = window.setTimeout(() => this.call(), 1200 + Math.random() * 3000);
-    // Tea is only had in the woods: that file can wait until then.
-    const loaded = await Promise.allSettled(sounds.filter((sound) => sound !== 'tea').map(async (sound) => {
+    // Tea is only had in the woods, and there is but one bell: those files can wait until then.
+    const loaded = await Promise.allSettled(sounds.filter((sound) => sound !== 'tea' && sound !== 'bell').map(async (sound) => {
       const buffer = await this.load(sound);
       if (isLoop(sound) && this.wanted.includes(sound) && !this.playing.has(sound)) this.begin(sound, buffer);
     }));
     return loaded.every((l) => l.status === 'fulfilled');
   }
 
-  /** Something was done with a book, or with the tea. */
+  /** Something was done with a book, with the tea or the bell. */
   hear(deed: Deed): void {
     if (deed === 'sip' || deed === 'pour') this.once('tea', TEA[deed][0], 0, 1, 0.25, 0);
+    else if (deed === 'bell') this.once('bell', BELL, REACHED, 1, 0.2, 0.01);
     else this.once('pages', any(PAGES[deed]));
   }
 

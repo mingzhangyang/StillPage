@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import { card, CELLS } from '../room/growth';
 import { AIR, type Air, plain } from './air';
 import { BLOCK, BRIDGE, CABIN, clamp, deckAt, dice, fromCabin, ground, lerp, noise } from './land';
 import { Mould, shades, V, type V3 } from './shapes';
 import { HEAVEN } from './sky';
 import type { Mason, Stone } from './stones';
 import { DARK, type Finish, Joiner, PALE, PINE } from './timber';
-import { card, CELLS } from './trees';
 
 /*
  * The cabin: logs notched into one another at the corners, on a footing of field stones, under

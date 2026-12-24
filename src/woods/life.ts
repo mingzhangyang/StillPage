@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { card, CELLS } from '../room/growth';
 import { AIR, type Air, plain } from './air';
 import { ON_MAP } from './ground';
 import { CABIN, dice, GLADE } from './land';
 import { Mould, V } from './shapes';
-import { card, CELLS, LEAFLIGHT } from './trees';
+import { LEAFLIGHT } from './trees';
 
 /* All that stirs: dust in the light, fireflies by night, leaves on their way down, butterflies, and birds above the crowns. */
 

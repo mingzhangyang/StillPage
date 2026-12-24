@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
-let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, paths;
+let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -391,6 +391,13 @@ test('each place has sounds of its own, and the next visit begins where the last
   b.save();
   const again = new Ambience(store);
   assert.deepEqual([again.place, again.sounds], ['woods', ['brook', 'pages']]);
+  again.place = 'summit';
+  assert.deepEqual(again.sounds, ['wind', 'chimes', 'pages']);
+  again.choose('pines', true);
+  again.choose('chimes', false);
+  again.save();
+  const last = new Ambience(store);
+  assert.deepEqual([last.place, last.sounds], ['summit', ['wind', 'pines', 'pages']]);
   // What was kept before there was a beach is still understood.
   store.setItem('stillpage-ambience', '{"time":"dusk","lamp":false,"sounds":["fire"],"volume":0.3}');
   const c = new Ambience(store);
@@ -465,15 +472,16 @@ test('the sun comes in through the windows, but never onto the desk', () => {
 test('every sound is there, no longer than it says', async () => {
   const code = await readFile(new URL('../src/sound.ts', import.meta.url), 'utf8');
   const files = await readdir(new URL('../public/sound/', import.meta.url));
-  for (const s of ambience.SOUNDS) assert.ok(files.includes(`${s}.mp3`), s);
+  // The pines sigh in the same wind as the crowns in the woods.
+  for (const s of ambience.SOUNDS) assert.ok(files.includes(`${s === 'pines' ? 'leaves' : s}.mp3`), s);
   // Constant bit rates: the length follows from the size.
   const length = async (name, rate) => (await readFile(new URL(`../public/sound/${name}.mp3`, import.meta.url))).length / (rate * 125);
-  for (const [name, rate] of [['rain', 80], ['fire', 64], ['clock', 48], ['sea', 64], ['breeze', 64], ['crickets', 64], ['brook', 64], ['leaves', 64]]) {
+  for (const [name, rate] of [['rain', 80], ['fire', 64], ['clock', 48], ['sea', 64], ['breeze', 64], ['crickets', 64], ['brook', 64], ['leaves', 64], ['wind', 64], ['chimes', 64]]) {
     const said = +code.match(new RegExp(`${name}: \\{ length: ([\\d.]+)`))[1];
     const real = await length(name, rate);
     assert.ok(real > said + 0.3 && real < said + 0.8, `${name}: ${said} of ${real}`);
   }
-  for (const [list, name, many, rate] of [['PAGES', 'pages', 7, 64], ['WAVES', 'waves', 4, 80], ['CALLS', 'gulls', 5, 64], ['SONGS', 'birds', 6, 64], ['OWLS', 'birds', 2, 64], ['TEA', 'tea', 2, 64]]) {
+  for (const [list, name, many, rate] of [['PAGES', 'pages', 7, 64], ['WAVES', 'waves', 4, 80], ['CALLS', 'gulls', 5, 64], ['SONGS', 'birds', 6, 64], ['OWLS', 'birds', 2, 64], ['TEA', 'tea', 2, 64], ['BELL', 'bell', 1, 80]]) {
     const [text] = code.slice(code.indexOf(`const ${list} =`)).split(';', 1);
     const ends = [...text.matchAll(/\[(\d[\d.]*), (\d[\d.]*)\]/g)].map(m => +m[1] + +m[2]);
     assert.equal(ends.length, many, name);
@@ -629,6 +637,89 @@ test('whoever walks on blindly through the woods is led round what stands there'
       const next = here.clone().set(here.x + Math.cos(way) * 0.06, here.y + Math.sin(way) * 0.06);
       paths.keepClear(next, here);
       assert.ok(land.standable(next.x, next.y) && next.distanceTo(here) < 0.12);
+      here = next;
+    }
+  }
+});
+
+/* ---------- The summit ---------- */
+
+test('on the summit the sun comes from behind on the left, and sets beside the mountains', () => {
+  const { sunAt, moonAt, hourAt } = hoursUp;
+  const aside = way => Math.atan2(way.x, -way.z) * 180 / Math.PI;
+  const minute = 1 / 60;
+  for (let h = 0; h < 24; h += minute) {
+    const [sun, moon] = [sunAt(h), moonAt(h)];
+    for (const way of [sun, moon]) {
+      assert.ok(Math.abs(way.length() - 1) < 1e-6);
+      // Never over the peaks: there it would leave the snow dark.
+      if (way.y > 0) assert.ok(aside(way) < -39 && aside(way) > -151, `${aside(way)} at ${h.toFixed(2)}`);
+    }
+    assert.ok(Math.max(sun.y, moon.y) > -0.12, `neither at ${h.toFixed(2)}`);
+    const [a, b] = [hourAt(h), hourAt(h + minute)];
+    for (const k in a) assert.ok(Number.isFinite(a[k]) && Math.abs(a[k] - b[k]) < 0.45, `${k} jumps at ${h.toFixed(2)}`);
+    // The clouds stay below the reader, and do not sink away.
+    assert.ok(a.level < -120 && a.level > -200 && a.lamps >= 0 && a.lamps <= 1);
+  }
+  assert.ok(aside(sunAt(ambience.TIMES.dawn)) < -90 && aside(sunAt(ambience.TIMES.dusk)) > -60);
+  assert.deepEqual(hourAt(24), hourAt(0));
+});
+
+test('from the table one can walk to the books, the bell and the cairn, and nowhere over the brink', () => {
+  const { BELL, CAIRN, CASE, footing, fromPavilion, KNOLL, PAVILION, standable } = height;
+  const start = waysUp.out.clone(), at = (x, z) => waysUp.keepClear(start.clone().set(x, z), null);
+  assert.ok(standable(start.x, start.y), 'getting up');
+  assert.ok(!standable(0, 0) && !standable(waysUp.seat.x, waysUp.seat.z));
+  const books = at(...fromPavilion(CASE.x, CASE.z + 0.86)), bell = at(...fromPavilion(BELL.x + 0.12, BELL.z + 1.22)), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
+  assert.ok(Math.abs(footing(books.x, books.y) - PAVILION.floor) < 0.01, 'in the pavilion');
+  assert.ok(Math.hypot(...[bell.x, bell.y].map((v, i) => v - fromPavilion(BELL.x, BELL.z)[i])) < 1.5, 'beside the bell');
+  assert.ok(Math.abs(footing(cairn.x, cairn.y) - KNOLL.y) < 0.3, 'on the knoll');
+  // Whoever wants to go out over the clouds stops at the edge.
+  const goals = [books, bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];
+  for (const goal of goals) for (const [here, there] of [[start, goal], [goal, books]]) {
+    const way = waysUp.findWay(here.clone(), there.clone());
+    if (here.distanceTo(there) > 0.01) assert.ok(way.at(-1).distanceTo(there) < 0.8, `${there.toArray()} ends at ${way.at(-1)?.toArray()}`);
+    let from = here, high = footing(from.x, from.y);
+    for (const to of way) {
+      const n = Math.ceil(from.distanceTo(to) / 0.1);
+      for (let i = 1; i <= n; i++) {
+        const p = from.clone().lerp(to, i / n), y = footing(p.x, p.y);
+        // Ways are looked at every 11 cm, so that they may shave a corner; one is given 27 cm of room there.
+        assert.ok(i === n || [[0, 0], [0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]].some(([a, b]) => standable(p.x + a, p.y + b)), `through something at ${p.toArray()}`);
+        assert.ok(Math.abs(y - high) < 0.45, `a step of ${(y - high).toFixed(2)} at ${p.toArray()}`);
+        high = y;
+      }
+      from = to;
+    }
+  }
+});
+
+test('step by step one gets down the stairs to the knoll, and up again', () => {
+  const { KNOLL, stairAt, standable } = height;
+  const [x, , z] = stairAt(-0.8);
+  for (const [from, to] of [[[x, z], [KNOLL.x, KNOLL.z]], [[KNOLL.x, KNOLL.z], [x, z]]]) {
+    let here = waysUp.out.clone().set(...from);
+    assert.ok(standable(here.x, here.y));
+    const goal = here.clone().set(...to);
+    for (let i = 0; i < 400 && here.distanceTo(goal) > 0.1; i++) {
+      const next = here.clone().add(goal.clone().sub(here).setLength(0.05));
+      here = waysUp.keepClear(next, here);
+    }
+    assert.ok(here.distanceTo(goal) < 0.2, `stuck at ${here.toArray()}`);
+  }
+});
+
+test('whoever walks on blindly on the summit does not fall', () => {
+  const { beyond, footing, KNOLL, onStairs, standable } = height;
+  for (let r = 0; r < 40; r++) {
+    let here = waysUp.out.clone(), way = r * 0.7;
+    for (let i = 0; i < 500; i++) {
+      if (i % 60 === 0) way += Math.sin(r * 9 + i) * 1.5;
+      const next = here.clone().set(here.x + Math.cos(way) * 0.06, here.y + Math.sin(way) * 0.06);
+      waysUp.keepClear(next, here);
+      assert.ok(standable(next.x, next.y) && next.distanceTo(here) < 0.12);
+      assert.ok(Math.abs(footing(next.x, next.y) - footing(here.x, here.y)) < 0.45);
+      assert.ok(beyond(next.x, next.y) < -0.5 || Math.abs(onStairs(next.x, next.y).off) < 1 || Math.hypot(next.x - KNOLL.x, next.y - KNOLL.z) < KNOLL.r, `over the brink at ${next.toArray()}`);
       here = next;
     }
   }

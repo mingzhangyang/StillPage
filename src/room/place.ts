@@ -3,7 +3,7 @@ import type { Volume } from './books';
 import type { Pick, pickable } from './picks';
 import type { Grounds } from './walk';
 
-/* What a place to read in has to offer, whether it is a hall full of books, a beach or the woods. */
+/* What a place to read in has to offer, whether it is a hall full of books, a beach, the woods or a mountain. */
 
 export interface Kit {
   renderer: THREE.WebGLRenderer;
@@ -28,7 +28,7 @@ export interface Thing {
   /** What it does by itself when it is used, and what is heard of that. */
   use?: () => Sound | null;
 }
-export type Sound = 'take' | 'put' | 'open' | 'sip' | 'pour';
+export type Sound = 'take' | 'put' | 'open' | 'sip' | 'pour' | 'bell';
 
 /** A wave that breaks: how many seconds from now, how big (about 1), and how far to the right (-1 to 1). */
 export interface Breaker { after: number; size: number; side: number }
@@ -51,7 +51,7 @@ export interface Stage {
   before: (over: boolean, neck: THREE.Vector3) => void;
   /** Set out the reader's own books. `noted`: the notebook is about, too. */
   shelve: (mine: Volume[], noted: boolean) => void;
-  useful: () => Partial<Record<'lamp' | 'clock' | 'basket' | 'bottle' | 'cup' | 'pot', Thing>>;
+  useful: () => Partial<Record<'lamp' | 'clock' | 'basket' | 'bottle' | 'cup' | 'pot' | 'bell', Thing>>;
   /** Where a click on the ground leads. */
   spotAt: (ray: THREE.Ray, neck: THREE.Vector3) => THREE.Vector2;
   /** Whether a click there means nothing to somebody who sits. */
@@ -67,7 +67,7 @@ export interface Stage {
 }
 
 export interface Place {
-  id: 'hall' | 'shore' | 'woods';
+  id: 'hall' | 'shore' | 'woods' | 'summit';
   /** The frame in which the open book lies at the origin, its pages up and their feet towards the reader. */
   rest: THREE.Matrix4;
   grounds: Grounds;

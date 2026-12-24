@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { AIR, type Air, matter, plain } from './air';
 import { dice, noise } from './land';
 import type { Pictures } from './pictures';
-import { Mould, shades, stem, V, type V3 } from './shapes';
+import { Mould, shades, V, type V3 } from './shapes';
 import { HEAVEN } from './sky';
+import type { Rgb } from '../room/joiner';
+import { bow, BRASS, FINE, IRON, type Make, pipe, turned } from '../room/turnery';
 import { DARK, Joiner } from './timber';
 
 /* Where the reader sits: a slab of oak on two trestles, tea, a lantern, and a chair with a blanket. */
@@ -18,32 +20,7 @@ export const POT = V(-0.42, TOP + 0.018, -0.3);
 const SECOND = V(-0.285, TOP + 0.018, -0.245);
 const CHAIR = V(0, 0, 0.78);
 
-type Rgb = readonly [number, number, number];
-/** `sheen`: how smooth, how much of a metal, and how much light goes through. */
-const FINE = { tint: 3, sheen: 3 };
-type Make = { tint: Rgb; sheen: Rgb };
 const CLAY: Make = { tint: [0.062, 0.022, 0.0135], sheen: [0.62, 0, 0] }, CELADON: Make = { tint: [0.3, 0.41, 0.32], sheen: [0.95, 0, 0.35] };
-const IRON: Make = { tint: [0.03, 0.029, 0.028], sheen: [0.4, 0.2, 0] }, BRASS: Make = { tint: [0.55, 0.36, 0.13], sheen: [0.6, 1, 0] };
-
-/** Turned on a wheel: radius and height from the bottom up, outside and then inside. */
-function turned(m: Mould, line: [number, number][], at: V3, make: Make | ((i: number) => Make), sides = 36, shape?: (p: V3, a: number, i: number) => void): void {
-  const first = m.count, of = typeof make === 'function' ? make : () => make;
-  const g: V3[][] = line.map(([r, y], i) => Array.from({ length: sides + 1 }, (_, k) => {
-    const a = (k / sides) * Math.PI * 2, p = V(Math.cos(a) * r, y, Math.sin(a) * r);
-    shape?.(p, a, i);
-    return p;
-  }));
-  g.forEach((row, i) => row.forEach((p, k) => {
-    const up = g[Math.min(i + 1, g.length - 1)][k].clone().sub(g[Math.max(0, i - 1)][k]);
-    const a = (k / sides) * Math.PI * 2, out = V(Math.cos(a), 0, Math.sin(a));
-    // Square to the outline, whichever way that runs.
-    const n = out.clone().multiplyScalar(up.y).add(V(0, -up.dot(out), 0));
-    m.point(p.clone().add(at), n.lengthSq() ? n.normalize() : V(0, 1, 0), k / sides, i / g.length, of(i) as unknown as Record<string, number[]>);
-    if (i && k) { const c = first + i * (sides + 1) + k, b = c - sides - 1; m.quad(b, b - 1, c - 1, c); }
-  }));
-}
-const pipe = (m: Mould, path: V3[], r: (i: number) => number, make: Make, sides = 10) => stem(m, path, r, sides, 1, 1, () => make as unknown as Record<string, number[]>);
-const bow = (points: V3[], n: number) => new THREE.CatmullRomCurve3(points).getPoints(n);
 
 /** Smooth things: glaze, clay, metal and glass, in the light of the woods. */
 export function smoothly(air: Air, more: THREE.ShaderMaterialParameters = {}): THREE.ShaderMaterial {

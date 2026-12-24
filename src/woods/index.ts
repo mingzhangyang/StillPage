@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
 import { pickable } from '../room/picks';
+import { picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { air, lit } from './air';
 import { cabin, CASE, CHIMNEY, FRAME, HOOK, PANES, toWorld } from './cabin';
 import { earth, survey } from './ground';
 import { CABIN, footing, fromCabin, openAt, toCabin, trees, young } from './land';
 import { life } from './life';
-import { picture } from './picture';
 import { pictures } from './pictures';
 import { V } from './shapes';
 import { dome } from './sky';
@@ -16,6 +16,7 @@ import { paths } from './stroll';
 import { CUP, FLAME, LANTERN, lantern, POT, table, TOP, vapour } from './table';
 import { woodwork } from './timber';
 import { forest } from './trees';
+import { veil } from './veil';
 import { verdure } from './verdure';
 import { water } from './water';
 
@@ -94,7 +95,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   books.forEach((volume, n) => picks.add(volume, places[n], sizes[n]));
 
   /* Light */
-  const see = picture(renderer, light, world, camera);
+  const see = picture(renderer, world, camera, veil(light));
   let hour = 12, lamp = 0, clock = 40 + Math.random() * 500, lampNow = 1;
   const flames = () => {
     const { lamps } = light.hour;

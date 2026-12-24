@@ -14,9 +14,10 @@ body {
 }
 
 /* What there is only in one of the places. */
-body:is([data-place="shore"], [data-place="woods"]) [data-at="hall"],
+body:is([data-place="shore"], [data-place="woods"], [data-place="summit"]) [data-at="hall"],
 body:not([data-place="shore"]) [data-at="shore"],
-body:not([data-place="woods"]) [data-at="woods"] { display: none !important; }
+body:not([data-place="woods"]) [data-at="woods"],
+body:not([data-place="summit"]) [data-at="summit"] { display: none !important; }
 
 body.pointing { cursor: pointer; }
 body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
@@ -51,6 +52,12 @@ html:has([data-place="shore"]) { background: #1b2a33; }
 [data-place="woods"]::after { background: radial-gradient(ellipse 90% 94% at 50% 48%, transparent 60%, rgb(5 9 5 / 0.3)); }
 [data-place="woods"] #curtain { background: #0e130d; }
 html:has([data-place="woods"]) { background: #161d14; }
+
+/* Nor on the summit is there anything left to do. */
+[data-place="summit"] #room { filter: none; }
+[data-place="summit"]::after { background: radial-gradient(ellipse 94% 98% at 50% 46%, transparent 64%, rgb(8 14 26 / 0.24)); }
+[data-place="summit"] #curtain { background: #101724; }
+html:has([data-place="summit"]) { background: #232c3d; }
 
 /* Keeps the off-screen part of the spread from widening the page on phones. */
 main { position: fixed; inset: 0; overflow: clip; pointer-events: none; }

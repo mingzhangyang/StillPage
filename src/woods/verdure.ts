@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { card, type Cell, CELLS } from '../room/growth';
 import { AIR, type Air, plain } from './air';
 import { ON_MAP } from './ground';
 import { dice, ferns, mushrooms } from './land';
 import { Mould, V } from './shapes';
-import { card, type Cell, CELLS, LEAFLIGHT } from './trees';
+import { LEAFLIGHT } from './trees';
 
 /*
  * What grows on the ground. Ferns and mushrooms each have their place. Grass, sorrel, moss,

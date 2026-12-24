@@ -433,6 +433,12 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       if (letter) castOff();
       if (holding) void putBack();
     } else if (key === 't' && walker.seated && !busy && built.useful().cup) use('cup', 0);
+    else if (key === 'b' && !busy && !holding && !e.repeat && built.useful().bell) {
+      const { at, stand } = built.useful().bell!;
+      keys?.leave();
+      // Close by, there is no need to go to the very spot.
+      use('bell', stand ? new THREE.Vector3().setFromMatrixPosition(at).distanceTo(camera.position) : 0);
+    }
     else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
     else return;
     e.preventDefault();
@@ -556,15 +562,13 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   /** Use something, going over to it first if need be. */
   const use = (what: What, far: number) => {
     if (what === 'lamp' || what === 'clock') { host.touch(what); return; }
-    const itself = built.useful()[what]?.use;
-    if (itself) {
+    const { at, stand, use: itself } = built.useful()[what]!;
+    const act = itself ? () => {
+      if (stand) walker.face(new THREE.Vector3(0, 0.3, 0).applyMatrix4(at));
       const sound = itself();
       if (sound) host.heard(sound);
       wake();
-      return;
-    }
-    const act = what === 'bottle' ? () => void uncork() : () => void rummage();
-    const { stand } = built.useful()[what]!;
+    } : what === 'bottle' ? () => void uncork() : () => void rummage();
     if (stand && far > 2.6) void go(stand).then(() => { pending = act; wake(); });
     else act();
   };

@@ -1,6 +1,6 @@
-The sounds of the library, the beach and the woods. They are made from recordings that their
+The sounds of the library, the beach, the woods and the summit. They are made from recordings that their
 authors gave to the public domain (CC0 1.0), or without any, by scripts/sound.py,
-scripts/shore/sound.py and scripts/woods/sound.py.
+scripts/shore/sound.py, scripts/woods/sound.py and scripts/summit/sound.py.
 Found at https://opengameart.org:
 
 rain.mp3      "Rain (loopable)" by Ylmir, no. 3               /content/rain-loopable
@@ -24,6 +24,8 @@ birds.mp3     "Ambient Bird Sounds" by isaiah658            /content/ambient-bir
               and an owl made without a recording
 leaves.mp3    made without a recording
 tea.mp3       made without a recording
+
+wind.mp3, chimes.mp3, bell.mp3   made without a recording
 
 Changed: cut, faded into loops, equalised, levelled, and compressed. The wash that follows
 each wave up the sand is added, and the voices of the gulls are given an echo.
