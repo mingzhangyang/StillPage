@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { type Sky, sunAt } from './sky';
 
 /*
  * Light for the hall. Lamps close by are drawn exactly, with the shadow of each shelf
  * worked out per pixel. Everything slower to compute (light through the windows, light
  * bouncing off wood and carpet, far lamps, shadows on the floor) was traced ahead of time
  * by scripts/light/bake.cpp, which describes the same hall: change both together.
+ * The lamps and the sky were traced apart, and are added up in the colours of the hour.
+ * Sunlight, which wanders, is worked out per pixel: through which window did it come?
  */
 /** Metres. The origin is the middle of the open book, on the desk top; +z points at the reader. */
 export const HALL = { FLOOR: -0.76, HEIGHT: 4, WALL: 4.45, FRONT: 2.4, NAVE: 1.45, REACH: 2.7, CELL: 2.6, FIRST: -3.1, STACKS: 5, BACK: -16.1 };
@@ -12,6 +15,11 @@ const { FLOOR, HEIGHT, WALL, FRONT, NAVE, REACH, CELL, FIRST, STACKS, BACK } = H
 export const NAVE_LAMP_Y = FLOOR + 2.85;
 export const ALCOVE_LAMP_Y = FLOOR + 2.55;
 const VOLUME = { x: 26, y: 20, z: 142 };
+/** The strongest light of a white sky on the sheets and in the air, as in scripts/light/pack.py. */
+const SKY = 0.6;
+const SKY_AIR = 0.75;
+/** Windows in the side walls: this many before the first bookcase, their middle, and half their glass. */
+export const PANES = { before: 2, y: 1.95, w: 0.525, h: 1.05 };
 
 const ATLAS = { w: 824, h: 746 };
 type Sheet = 'floor' | 'ceiling' | 'left' | 'right' | 'front' | 'back';
@@ -27,6 +35,8 @@ const f = (n: number) => { const s = String(+n.toFixed(4)); return /[.e]/.test(s
 const PARS = `
 uniform sampler2D sheetLight; uniform vec4 sheetRect;
 uniform mediump sampler3D airLight;
+uniform sampler2D skySheet; uniform mediump sampler3D skyAir;
+uniform float lampsOn; uniform vec3 skyColour; uniform vec3 sunColour; uniform vec3 sunWay;
 uniform sampler2D mirror; uniform vec2 screen;
 #ifdef CHAIR
 varying vec3 vSeen;
@@ -43,9 +53,48 @@ vec3 airLightOn(vec3 p, vec3 n) {
   q = clamp(q, 0.0, 1.0);
   vec3 s = airAt(q, 0.0); s *= s * 4.0;
   vec3 tilt = (airAt(q, 1.0) * 2.0 - 1.0) * n.x * side + (airAt(q, 2.0) * 2.0 - 1.0) * n.y + (airAt(q, 3.0) * 2.0 - 1.0) * n.z;
-  return s * max(vec3(0.12), 1.0 + 2.0 * tilt);
+  vec4 k = texture(skyAir, q);
+  float open = k.r * k.r * ${f(SKY_AIR)} * max(0.12, 1.0 + 2.0 * dot(k.gba * 2.0 - 1.0, vec3(n.x * side, n.yz)));
+  return s * max(vec3(0.12), 1.0 + 2.0 * tilt) * lampsOn + skyColour * open;
 }
 float ledge(float x, float lo, float hi, float soft) { return clamp((hi - x) / soft + 0.5, 0.0, 1.0) * clamp((x - lo) / soft + 0.5, 0.0, 1.0); }
+/** How much of the sun is seen from p, whose height is above the floor. */
+float sunAt(vec3 p) {
+  float side = sunWay.x < 0.0 ? -1.0 : 1.0;
+  float way = (side * ${f(WALL - 0.02)} - p.x) / sunWay.x;
+  if (way <= 0.11) return 0.0; // not on the frames of the windows themselves
+  vec3 w = p + sunWay * way;
+  float cell = floor((${f(FIRST)} - w.z) / ${f(CELL)});
+  if (cell < ${f(-PANES.before)} || cell > ${f(STACKS - 1)}) return 0.0;
+  float mid = ${f(FIRST)} - (cell + 0.5) * ${f(CELL)};
+  vec2 at = vec2(w.z - mid, w.y - ${f(PANES.y)});
+  float soft = 0.012 + 0.011 * way;
+  float s = ledge(at.x, ${f(0.045 - PANES.w)}, ${f(PANES.w - 0.045)}, soft) * ledge(at.y, ${f(0.045 - PANES.h)}, ${f(PANES.h - 0.045)}, soft);
+  if (s < 0.004) return 0.0;
+  // The bars of the window.
+  float row = at.y / ${f(PANES.h / 2)};
+  s *= 1.0 - ledge(at.x, -0.015, 0.015, soft);
+  s *= 1.0 - ledge((row - floor(row + 0.5)) * ${f(PANES.h / 2)}, -0.015, 0.015, soft) * step(abs(row), 1.5);
+  // Bookcases stand on either side of the way, at first only on one.
+  for (float e = -1.0; e < 2.0; e += 2.0) {
+    vec2 t = (e * vec2(${f(NAVE)}, ${f(NAVE + REACH)}) - p.x) / sunWay.x;
+    float t0 = max(min(t.x, t.y), 0.0), t1 = max(t.x, t.y);
+    if (t1 <= 0.0 || p.y + sunWay.y * t0 > 2.96) continue;
+    vec2 z = p.z + sunWay.z * vec2(t0, t1) - mid;
+    if (cell > -1.5) s *= clamp((min(z.x, z.y) + 0.99) / 0.03, 0.0, 1.0);
+    if (cell > -0.5) s *= clamp((0.99 - max(z.x, z.y)) / 0.03, 0.0, 1.0);
+  }
+  #ifndef CHAIR
+  // The armchairs, roughly.
+  vec3 d = sunWay / vec3(0.42, 0.5, 0.42);
+  vec3 o1 = (p - vec3(3.35, 0.46, ${f(FIRST - 1.5 * CELL + 0.05)})) / vec3(0.42, 0.5, 0.42);
+  vec3 o2 = (p - vec3(-0.55, 0.46, ${f(BACK + 0.95)})) / vec3(0.42, 0.5, 0.42);
+  float t1 = -dot(o1, d) / dot(d, d), t2 = -dot(o2, d) / dot(d, d);
+  if (t1 > 0.0) s *= smoothstep(0.75, 1.1, length(o1 + d * t1));
+  if (t2 > 0.0) s *= smoothstep(0.75, 1.1, length(o2 + d * t2));
+  #endif
+  return s;
+}
 `;
 
 const LAMPS = `
@@ -57,8 +106,10 @@ float hallOpen = 1.0;
 {
   vec3 q = vec3((hallP.x + ${f(WALL)}) / ${f(WALL * 2)}, (hallP.y - ${f(FLOOR)}) / ${f(HEIGHT)}, (hallP.z - ${f(BACK)}) / ${f(FRONT - BACK)});
   vec2 on = SHEET == 0 ? q.xz : SHEET == 1 ? q.zy : q.xy;
-  vec3 t = texture2D(sheetLight, sheetRect.xy + clamp(on, 0.0, 1.0) * sheetRect.zw).rgb;
-  hallE = t * t * 6.0;
+  on = sheetRect.xy + clamp(on, 0.0, 1.0) * sheetRect.zw;
+  vec3 t = texture2D(sheetLight, on).rgb;
+  float k = texture2D(skySheet, on).r;
+  hallE = t * t * 6.0 * lampsOn + skyColour * k * k * ${f(SKY)};
 }
 #else
 {
@@ -110,12 +161,24 @@ float hallOpen = 1.0;
     lit *= i == 0 ? vSeen.y : vSeen.z;
     #endif
     directLight.direction = normalize(mat3(viewMatrix) * to);
-    directLight.color = power[i] * lit / (d2 + 0.02);
+    directLight.color = power[i] * lampsOn * lit / (d2 + 0.02);
     directLight.visible = true;
     RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
   }
 }
 #endif
+if (sunColour.r > 0.0 && dot(hallN, sunWay) > 0.0) {
+  float sun = sunAt(vec3(hallP.x, hallP.y - ${f(FLOOR)}, hallP.z) + hallN * 0.004);
+  #ifdef CHAIR
+  sun *= smoothstep(0.35, 0.75, vSeen.x);
+  #endif
+  if (sun > 0.0) {
+    directLight.direction = normalize(mat3(viewMatrix) * sunWay);
+    directLight.color = sunColour * sun;
+    directLight.visible = true;
+    RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+  }
+}
 `;
 
 const INDIRECT = `
@@ -145,12 +208,16 @@ async function unzip(url: string): Promise<Uint8Array<ArrayBuffer>> {
 
 /** `base`: folder with the files made by scripts/light/bake.sh. */
 export async function hallLight(base: string) {
-  const [sheets, volume, chairs] = await Promise.all([
-    new THREE.TextureLoader().loadAsync(`${base}light.webp`), unzip(`${base}light-air.bin`), unzip(`${base}light-chairs.bin`),
+  const pictures = new THREE.TextureLoader();
+  const [sheets, skySheet, volume, open, chairs] = await Promise.all([
+    pictures.loadAsync(`${base}light.webp`), pictures.loadAsync(`${base}light-sky.webp`),
+    unzip(`${base}light-air.bin`), unzip(`${base}light-sky.bin`), unzip(`${base}light-chairs.bin`),
   ]);
-  sheets.flipY = false;
-  sheets.generateMipmaps = false;
-  sheets.minFilter = THREE.LinearFilter;
+  for (const t of [sheets, skySheet]) {
+    t.flipY = false;
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+  }
   const rgba = new Uint8Array((volume.length / 3) * 4);
   for (let i = 0, j = 0; i < volume.length; i += 3, j += 4) {
     rgba[j] = volume[i];
@@ -159,10 +226,14 @@ export async function hallLight(base: string) {
     rgba[j + 3] = 255;
   }
   const air = new THREE.Data3DTexture(rgba, VOLUME.x, VOLUME.y * 4, VOLUME.z);
-  air.minFilter = air.magFilter = THREE.LinearFilter;
-  air.needsUpdate = true;
+  const skyAir = new THREE.Data3DTexture(open, VOLUME.x, VOLUME.y, VOLUME.z);
+  for (const t of [air, skyAir]) {
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+  }
   const mirror = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 0 });
-  const shared = { sheetLight: { value: sheets }, airLight: { value: air }, mirror: { value: mirror.texture }, screen: { value: new THREE.Vector2(1, 1) } };
+  const now = { lampsOn: { value: 1 }, skyColour: { value: new THREE.Vector3() }, sunColour: { value: new THREE.Vector3() }, sunWay: { value: new THREE.Vector3(1, 1, 0) } };
+  const shared = { ...now, sheetLight: { value: sheets }, airLight: { value: air }, skySheet: { value: skySheet }, skyAir: { value: skyAir }, mirror: { value: mirror.texture }, screen: { value: new THREE.Vector2(1, 1) } };
 
   const patch = <T extends THREE.Material>(material: T, defines: Record<string, string | number>, rect?: THREE.Vector4, also?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T => {
     material.defines = { ...material.defines, ...defines };
@@ -183,7 +254,14 @@ export async function hallLight(base: string) {
     return material;
   };
   return {
-    chairs, mirror, screen: shared.screen.value,
+    chairs, mirror, screen: shared.screen.value, now,
+    /** The light of another hour. */
+    set(sky: Sky, hour: number): void {
+      now.lampsOn.value = sky.lamps;
+      now.skyColour.value.set(...sky.sky);
+      now.sunColour.value.set(...sky.sun);
+      now.sunWay.value.set(...sunAt(hour));
+    },
     /** For furniture and anything else standing in the hall. */
     lit: <T extends THREE.Material>(m: T, also?: (s: THREE.WebGLProgramParametersWithUniforms) => void) => patch(m, also ? { BOOKS: 1 } : {}, undefined, also),
     chair: <T extends THREE.Material>(m: T) => patch(m, { CHAIR: 1 }),

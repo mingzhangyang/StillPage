@@ -4,7 +4,8 @@ import ts from 'typescript';
 
 const allowed = {
   // The reading room: src/main.ts brings the books, their pages and the 3D scene together.
-  main: ['desk', 'library', 'page', 'panel', 'places', 'room'],
+  main: ['ambience', 'desk', 'library', 'mood', 'page', 'panel', 'places', 'room', 'sound'],
+  ambience: [], mood: ['ambience'], sound: ['ambience'],
   notebooks: [], library: [], lengths: [], places: ['lengths', 'library'], desk: ['library', 'notebooks'],
   page: ['library', 'notebooks', 'places'], panel: ['desk', 'notebooks'], room: ['room'],
   // The design atelier.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
-let vite, notebooks, library, lengths, places, desk, page;
+let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -346,4 +346,107 @@ test('a browser that keeps nothing, or not enough, is no obstacle', () => {
     assert.equal(d.own(ownId(a)).marks.length, 2000);
     assert.equal(d.ids[0], 'notebook');
   }
+});
+
+/* ---------- Light and sound ---------- */
+
+test('light and sound stay as the reader left them, but every visit begins in silence', () => {
+  const { Ambience } = ambience;
+  const store = storage();
+  const a = new Ambience(store);
+  assert.deepEqual([a.time, a.lamp, a.on], ['auto', true, false]);
+  a.time = 'dusk';
+  a.lamp = false;
+  a.volume = 0.3;
+  a.choose('fire', true);
+  assert.ok(a.on, 'asking for a sound is asking to hear it');
+  a.save();
+  const b = new Ambience(store);
+  assert.deepEqual([b.time, b.lamp, b.volume, b.sounds, b.on], ['dusk', false, 0.3, ['rain', 'fire', 'pages'], false]);
+  b.choose('fire', false);
+  assert.ok(!b.on, 'taking one away is not');
+  for (const s of ['rain', 'pages']) b.choose(s, false);
+  b.play(true);
+  assert.ok(b.sounds.length, 'something is heard once sound is on');
+  for (const s of [...b.sounds]) b.choose(s, false);
+  assert.ok(!b.on, 'with nothing left to hear it is off');
+});
+
+test('what cannot be understood, or kept, changes nothing', () => {
+  const { Ambience, SOUNDS } = ambience;
+  for (const kept of ['', '{', 'null', '7', '{"time":"toString","lamp":1,"sounds":"rain","volume":9}', '{"time":"noon","sounds":["thunder"],"volume":-1}']) {
+    const store = storage();
+    store.setItem('stillpage-ambience', kept);
+    const a = new Ambience(store);
+    assert.deepEqual([a.time, a.lamp, a.volume], ['auto', true, 0.6], kept);
+    assert.ok(a.sounds.every(s => SOUNDS.includes(s)));
+  }
+  for (const store of [null, storage(0)]) new Ambience(store).save();
+});
+
+test('the hour is that of the clock, unless another was asked for', () => {
+  const a = new ambience.Ambience(null);
+  const now = new Date(2026, 5, 1, 16, 45);
+  assert.equal(a.hour(now), 16.75);
+  a.time = 'night';
+  assert.equal(a.hour(now), 22);
+});
+
+test('the light changes little by little all day, and the shorter way round the clock', () => {
+  const { skyAt, between } = sky;
+  const flat = s => Object.values(s).flat();
+  const minute = 1 / 60;
+  for (let h = 0; h < 24; h += minute) {
+    const [a, b] = [flat(skyAt(h)), flat(skyAt(h + minute))];
+    a.forEach((v, i) => {
+      assert.ok(Number.isFinite(v) && v >= 0, `at ${h}`);
+      assert.ok(Math.abs(v - b[i]) < 1, `a jump at ${h}`);
+    });
+    // There is always light enough to read by without the lamp.
+    assert.ok(skyAt(h).desk[1] >= 0.24, `dark at ${h}`);
+  }
+  assert.deepEqual(skyAt(24), skyAt(0));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
+  near(between(22, 6.8, 0.5), 2.4);
+  near(between(6.8, 22, 0.5), 2.4);
+  near(between(9.5, 17.2, 0.5), 13.35);
+  near(between(17.2, 17.2, 1), 17.2);
+});
+
+test('the sun comes in through the windows, but never onto the desk', () => {
+  const { HALL, PANES } = light;
+  /** Is the sun seen from here? As in light.ts, but for bars, bookcases and chairs. */
+  const lit = (x, y, z, [a, b, c]) => {
+    const way = (Math.sign(a) * (HALL.WALL - 0.02) - x) / a;
+    const cell = Math.floor((HALL.FIRST - (z + c * way)) / HALL.CELL);
+    const mid = HALL.FIRST - (cell + 0.5) * HALL.CELL;
+    return cell >= -PANES.before && cell < HALL.STACKS && Math.abs(z + c * way - mid) < PANES.w && Math.abs(y + b * way - PANES.y) < PANES.h;
+  };
+  let hours = 0;
+  for (let h = 0; h < 24; h += 0.05) {
+    if (!sky.skyAt(h).sun[0]) continue;
+    const way = sky.sunAt(h);
+    assert.ok(way[1] > 0, `sun below the ground at ${h}`);
+    for (let x = -0.95; x <= 0.95; x += 0.1) for (let z = -0.62; z <= 0.36; z += 0.07) assert.ok(!lit(x, -HALL.FLOOR, z, way), `sun on the desk at ${h.toFixed(2)}`);
+    let floor = false;
+    for (let x = -4.4; x <= 4.4; x += 0.1) floor ||= lit(x, 0, HALL.FIRST - 1.5 * HALL.CELL, way);
+    hours += floor ? 0.05 : 0;
+  }
+  assert.ok(hours > 6, `sun on the floor for ${hours} hours`);
+});
+
+test('every sound is there, no longer than it says', async () => {
+  const code = await readFile(new URL('../src/sound.ts', import.meta.url), 'utf8');
+  const files = await readdir(new URL('../public/sound/', import.meta.url));
+  for (const s of ambience.SOUNDS) assert.ok(files.includes(`${s}.mp3`), s);
+  // Constant bit rates: the length follows from the size.
+  const length = async (name, rate) => (await readFile(new URL(`../public/sound/${name}.mp3`, import.meta.url))).length / (rate * 125);
+  for (const [name, rate] of [['rain', 80], ['fire', 64], ['clock', 48]]) {
+    const said = +code.match(new RegExp(`${name}: \\{ length: ([\\d.]+)`))[1];
+    const real = await length(name, rate);
+    assert.ok(real > said + 0.3 && real < said + 0.8, `${name}: ${said} of ${real}`);
+  }
+  const ends = [...code.matchAll(/\[(\d[\d.]*), (\d[\d.]*)\]/g)].map(m => +m[1] + +m[2]);
+  assert.equal(ends.length, 7);
+  assert.ok(Math.max(...ends) < await length('pages', 64));
 });

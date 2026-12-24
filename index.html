@@ -25,9 +25,37 @@
         <button type="button" class="back">放回书架</button>
       </div>
     </div>
-    <button type="button" id="mine" hidden>放入我的书</button>
-    <button type="button" id="look">抬头</button>
+    <div id="corner">
+      <button type="button" id="mine" hidden>放入我的书</button>
+      <button type="button" id="mood" hidden>光线与声音</button>
+      <button type="button" id="look">抬头</button>
+    </div>
     <div id="shelf" role="toolbar" aria-label="桌上和书架上的书" hidden></div>
+    <dialog id="ambience" aria-labelledby="ambience-title">
+      <h2 id="ambience-title">光线与声音</h2>
+      <form method="dialog">
+        <fieldset>
+          <legend>时间</legend>
+          <label class="wide"><input type="radio" name="time" value="auto" /><span>跟随当地时间</span></label>
+          <label><input type="radio" name="time" value="dawn" /><span>清晨</span></label>
+          <label><input type="radio" name="time" value="day" /><span>白天</span></label>
+          <label><input type="radio" name="time" value="dusk" /><span>黄昏</span></label>
+          <label><input type="radio" name="time" value="night" /><span>夜晚</span></label>
+        </fieldset>
+        <label class="switch">台灯<input type="checkbox" role="switch" name="lamp" /></label>
+        <label class="switch">声音<input type="checkbox" role="switch" name="sound" /></label>
+        <fieldset>
+          <legend class="unseen">听到什么</legend>
+          <label><input type="checkbox" name="rain" /><span>细雨</span></label>
+          <label><input type="checkbox" name="fire" /><span>炉火</span></label>
+          <label><input type="checkbox" name="clock" /><span>钟摆</span></label>
+          <label><input type="checkbox" name="pages" /><span>翻书声</span></label>
+        </fieldset>
+        <label class="volume">音量<input type="range" name="volume" min="0.1" max="1" step="0.05" /></label>
+        <p>每次打开都从安静开始。</p>
+        <button class="close">完成</button>
+      </form>
+    </dialog>
     <dialog id="import" aria-labelledby="import-title">
       <h2 id="import-title">把你读过的书放上书架</h2>
       <p>书会放上你自己的书架，划线和想法会抄进桌上的笔记本。</p>

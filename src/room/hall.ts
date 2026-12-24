@@ -4,8 +4,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type Book, bookShape, dressBooks, fillShelf, HAN, library, notebookSize, OWN, sizeOf, sizesOf, type Volume } from './books';
 import { board, bookcase, brass, CASE, lamp } from './furniture';
-import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y } from './light';
+import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y, PANES } from './light';
 import { pickable } from './picks';
+import { skyAt, sunAt } from './sky';
 
 /*
  * The library: a nave between five bookcases on either side, with an alcove and a dusky
@@ -13,6 +14,7 @@ import { pickable } from './picks';
  */
 const { FLOOR, WALL, FRONT, NAVE, REACH, CELL, FIRST, STACKS, BACK } = HALL;
 const TOP = FLOOR + HALL.HEIGHT;
+const CLOCK: { at: [number, number, number]; turn: number } = { at: [0.72, 0.001, -0.4], turn: -0.42 };
 
 /** What the bookcases hide, for finding out what a pointer means. */
 export const solid = Array.from({ length: STACKS }, (_, i) => [-1, 1].map((s) => new THREE.Box3(
@@ -27,7 +29,7 @@ interface Chunk { centre: THREE.Vector3; far: THREE.Mesh; near: THREE.Mesh; away
 export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, books: Volume[], own: number, notebook: Volume, print: (volume: Volume) => HTMLCanvasElement) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0c0805');
-  scene.fog = new THREE.FogExp2('#1c110a', 0.028);
+  const fog = scene.fog = new THREE.FogExp2('#1c110a', 0.028);
 
   const base = `${import.meta.env.BASE_URL}room/`;
   const loader = new THREE.TextureLoader().setPath(base);
@@ -95,12 +97,12 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
   runner(1.26, 0.0055, '#5a4120', -1.62, BACK + 1.22);
   runner(1.23, 0.007, '#3f110e', -1.635, BACK + 1.235);
 
-  /* Windows: one per alcove on each side, and a tall one at the end of the nave */
-  const dusk = new THREE.MeshBasicMaterial({ map: view, color: '#5a6aa6', fog: false });
+  /* Windows: on each side one per alcove and two beside the desk, and a tall one at the end of the nave */
+  const country = new THREE.MeshBasicMaterial({ map: view, fog: false });
   const windowAt = (at: THREE.Matrix4, w: number, h: number, cols: number, rows: number) => {
     const pane = new THREE.PlaneGeometry(w, h);
     pane.applyMatrix4(at);
-    scene.add(new THREE.Mesh(pane, dusk));
+    scene.add(new THREE.Mesh(pane, country));
     const bars: THREE.BufferGeometry[] = [];
     for (let i = 0; i <= cols; i++) {
       const edge = i === 0 || i === cols;
@@ -114,10 +116,9 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     trim.push(...bars.map((b) => b.applyMatrix4(at)));
   };
   const facing = (x: number, y: number, z: number, turn: number) => new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
-  for (let i = 0; i < STACKS; i++) {
+  for (let i = -PANES.before; i < STACKS; i++) {
     const z = FIRST - (i + 0.5) * CELL;
-    windowAt(facing(-WALL + 0.02, FLOOR + 1.95, z, Math.PI / 2), 1.05, 2.1, 2, 4);
-    windowAt(facing(WALL - 0.02, FLOOR + 1.95, z, -Math.PI / 2), 1.05, 2.1, 2, 4);
+    for (const side of [-1, 1]) windowAt(facing(side * (WALL - 0.02), FLOOR + PANES.y, z, (-side * Math.PI) / 2), PANES.w * 2, PANES.h * 2, 2, 4);
   }
   windowAt(facing(0, FLOOR + 2.05, BACK + 0.02, 0), 1.7, 2.7, 4, 5);
 
@@ -133,13 +134,15 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
       rods.push(new THREE.CylinderGeometry(r * 0.42, r * 0.62, 0.035, 24).translate(x, top, z));
     }
   }
-  // Milk glass: brightest where the bulb is behind it, deeper in colour towards the rim.
+  // Milk glass: brightest where the bulb is behind it, deeper in colour towards the rim. Unlit, it is just white.
   const opal = new THREE.MeshBasicMaterial({ fog: false });
   opal.onBeforeCompile = (shader) => {
+    shader.uniforms.lampsOn = light.now.lampsOn;
+    shader.uniforms.skyColour = light.now.skyColour;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vN; varying vec3 vP;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvN = normalize(mat3(viewMatrix) * normal); vP = mvPosition.xyz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN; varying vec3 vP;')
-      .replace('#include <color_fragment>', 'float towards = clamp(dot(normalize(vN), normalize(-vP)), 0.0, 1.0);\ndiffuseColor.rgb = mix(vec3(0.95, 0.42, 0.12), vec3(3.0, 2.05, 1.05), pow(towards, 1.5));');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vN; varying vec3 vP; uniform float lampsOn; uniform vec3 skyColour;')
+      .replace('#include <color_fragment>', 'float towards = clamp(dot(normalize(vN), normalize(-vP)), 0.0, 1.0);\ndiffuseColor.rgb = mix(vec3(0.95, 0.42, 0.12), vec3(3.0, 2.05, 1.05), pow(towards, 1.5)) * lampsOn + skyColour * mix(0.012, 0.024, towards);');
   };
   opal.customProgramCacheKey = () => 'opal';
   const glow = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 28, 18), opal, globes.length);
@@ -179,7 +182,8 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     lit(m.material as THREE.Material);
   });
   once.add(brass);
-  const lampModel = lamp();
+  const deskLamp = lamp();
+  const lampModel = deskLamp.group;
   lampModel.position.set(-0.36, 0, -0.31);
   scene.add(lampModel);
   lampModel.traverse((o) => { if (o instanceof THREE.Mesh && o.material.emissiveMap) relight(o); });
@@ -206,7 +210,7 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     holder.scale.setScalar(scale);
     scene.add(holder);
   };
-  object('mantel_clock_01', [0.72, 0.001, -0.4], -0.42);
+  object('mantel_clock_01', CLOCK.at, CLOCK.turn);
   object('brass_vase_03', [-0.78, 0, -0.42], 0, 1.15);
   object('ArmChair_01', [3.35, FLOOR, FIRST - 1.5 * CELL + 0.05], -1.25, 1, '#b7a98c', 0);
   object('ArmChair_01', [-0.55, FLOOR, BACK + 0.95], 0.35, 1, '#b7a98c', 1);
@@ -294,12 +298,12 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
       const theirs = side < 0 ? chinese : english;
       caseAt(facing(x, FLOOR, z + 0.148, 0), 3, slotsOf(theirs[i * 2], side < 0 ? 2 : 0, i * 2 + side), !i && side > 0 ? [3, 2] : []);
       caseAt(facing(x, FLOOR, z - 0.148, Math.PI), 3, slotsOf(theirs[i * 2 + 1], side < 0 ? 0 : 2, i * 2 + 1 + side));
-      // Panelled end, facing the nave.
-      trim.push(board([0.04, 2.88, 0.62], [side * (NAVE - 0.01), FLOOR + 1.44, z], 1.1));
+      // Panelled end, facing the nave, well clear of the bookcase behind it.
+      trim.push(board([0.04, 2.88, 0.62], [side * (NAVE - 0.022), FLOOR + 1.44, z], 1.1));
       for (const [y, tall] of [[0.85, 1.1], [2.08, 1]]) {
         for (const s of [-1, 1]) {
-          trim.push(board([0.03, tall, 0.022], [side * (NAVE - 0.035), FLOOR + y, z + s * 0.2], 1.1));
-          trim.push(board([0.03, 0.022, 0.42], [side * (NAVE - 0.035), FLOOR + y + (s * tall) / 2, z], 1.1));
+          trim.push(board([0.03, tall, 0.022], [side * (NAVE - 0.047), FLOOR + y, z + s * 0.2], 1.1));
+          trim.push(board([0.03, 0.022, 0.42], [side * (NAVE - 0.047), FLOOR + y + (s * tall) / 2, z], 1.1));
         }
       }
     }
@@ -347,9 +351,10 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     l.shadow.normalBias = 0.006;
     l.shadow.camera.near = 0.05;
     scene.add(l, l.target);
+    return l;
   };
-  spot('#ffd9a0', 1.7, [-0.32, 0.33, -0.29], [0.12, 0, 0.02], 1.25);
-  spot('#ffe6c8', 3, [0.3, 2.4, 0.5], [0, 0, -0.4], 0.95);
+  const byLamp = spot('#ffd9a0', 1.7, [-0.32, 0.33, -0.29], [0.12, 0, 0.02], 1.25);
+  const above = spot('#ffffff', 1, [0.3, 2.4, 0.5], [0, 0, -0.4], 0.95);
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   /* A brass plate on the edge of the reader's own shelf */
@@ -392,5 +397,28 @@ export async function buildHall(renderer: THREE.WebGLRenderer, camera: THREE.Per
     if (noted) picks.add(notebook, new THREE.Matrix4(), notebookSize());
   };
 
-  return { scene, picks, detail, reflect, shelve, mirror: light.mirror };
+  /** The light at an hour, with the lamp on the desk out (0) or lit (1). */
+  const setLight = (hour: number, lampOn: number) => {
+    const sky = skyAt(hour);
+    light.set(sky, hour);
+    country.color.setRGB(...sky.view);
+    fog.color.setRGB(...sky.haze);
+    haze.opacity = sky.lamps;
+    renderer.toneMappingExposure = sky.exposure;
+    deskLamp.glow(lampOn);
+    byLamp.intensity = 1.7 * lampOn;
+    // By day it comes in on one side, rather than from the lamps overhead.
+    const day = THREE.MathUtils.smoothstep(1 - sky.lamps, 0.5, 1);
+    above.position.set(THREE.MathUtils.lerp(0.3, 1.5 * sunAt(hour)[0], day), 2.4, THREE.MathUtils.lerp(0.5, 0.1, day));
+    above.color.setRGB(...sky.desk);
+    above.intensity = above.position.distanceToSquared(above.target.position);
+    renderer.shadowMap.needsUpdate = true;
+  };
+  /** Things on the desk that can be used, as boxes about their places. */
+  const useful = {
+    lamp: { at: new THREE.Matrix4().makeTranslation(lampModel.position), reach: deskLamp.reach },
+    clock: { at: new THREE.Matrix4().makeRotationY(CLOCK.turn).setPosition(...CLOCK.at), reach: [new THREE.Box3(new THREE.Vector3(-0.17, 0, -0.06), new THREE.Vector3(0.17, 0.2, 0.06))] },
+  };
+
+  return { scene, picks, detail, reflect, shelve, setLight, useful, mirror: light.mirror };
 }
