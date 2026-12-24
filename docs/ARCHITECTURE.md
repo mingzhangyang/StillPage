@@ -15,14 +15,17 @@
 > | `ambience.ts` | 所在的地方，时段、灯和各处声音的偏好，及其本地存储 | 无 |
 > | `mood.ts` | “光线与声音”面板 | ambience |
 > | `sound.ts` | 循环声、翻书声、逐个海浪与鸟鸣的加载、播放和停止 | ambience（仅类型） |
-> | `room/` | `index.ts` 是两处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆。不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
+> | `room/` | `index.ts` 是各处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆。不知道书的内容，只通过 `Host` 接口向外要 | 仅 three |
 > | `shore/` | 沙滩。`index.ts` 与 `room/hall.ts` 一样实现 `room/place.ts` 的 `Place`：外壳要什么，它就给什么 | room；three |
+> | `woods/` | 林中小屋，同样实现 `Place`。`land.ts` 决定每样东西在哪里，不依赖 three；其余各管一样：`trees`、`verdure`、`stones`、`timber`、`cabin`、`water`、`table`、`life`，`air.ts` 是它们共用的光，`picture.ts` 是最后的雾、光晕和色调 | room；three |
 >
 > **加一个地方** 就是再写一个 `Place`：书放在哪里（`rest`）、人能走到哪里（`Grounds`）、按钮上的话（`words`），以及搭建场景的 `build`（返回 `Stage`）。外壳和 `main.ts` 之外不需要知道更多。
 >
 > 沙滩的海岸线、地面高度和浪的到达时间在 `src/shore/coast.ts` 里各写了两遍：一遍 TypeScript，一遍 GLSL（`COAST`），修改时要同步。大气散射、海面和沙都在各自的着色器里实时计算，没有预先烘焙的光照。
 >
-> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/` 与 `shore/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
+> 林中的地形只在 `src/woods/land.ts` 里算一次，开场时由 `ground.ts` 的 `survey` 写成一张图（高度、离路和离水的距离），着色器都查这张图。画面先画进自己的 HDR 目标，再由 `picture.ts` 合成一张全屏图交给外壳，所以 `Stage.scene` 只是那张图；远树的图样在开场时现画，不在 `public/` 里。东西自己能做的事（喝茶、倒茶）写在 `Thing.use` 里，外壳只负责点中它、放出声音。
+>
+> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/`、`shore/` 与 `woods/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走，`woods/` 中测日月、树的位置和行走。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
 > **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web`。Chrome 扩展已改为打包图书馆本身（`npm run build:extension`，输出到 `dist/extension`），下文关于实验台扩展入口的内容不再适用。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
 

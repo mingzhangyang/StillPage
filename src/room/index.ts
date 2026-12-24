@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { notebookSize, sizeOf, type Volume } from './books';
 import { byKeys, middle } from './keys';
 import { type Pick, sheetOf } from './picks';
-import type { Breaker, Place, Stage } from './place';
+import type { Breaker, Place, Sound, Stage } from './place';
 import { between } from './sky';
 import { placeText } from './text';
 import { Walker } from './walk';
@@ -36,7 +36,7 @@ export interface Host {
   /** Something within reach was touched. */
   touch: (what: 'lamp' | 'clock') => void;
   /** Something happened that can be heard. */
-  heard: (what: 'take' | 'put' | 'open') => void;
+  heard: (what: Sound) => void;
   /** Waves are about to break. */
   waves: (all: Breaker[]) => void;
   /** What a message in a bottle says: some lines out of one of the books. */
@@ -99,7 +99,7 @@ function watchContext(canvas: HTMLCanvasElement, signal: AbortSignal): void {
   }, { signal });
 }
 
-/** Sit down somewhere: in the library or on the beach. */
+/** Sit down somewhere: in the library, on the beach or in the woods. */
 export async function enterRoom(host: Host, place: Place): Promise<Room> {
   const { canvas, print, look, mine, mood, elsewhere, hint, card, curtain } = host;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -432,7 +432,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       walker.keys.add(key);
       if (letter) castOff();
       if (holding) void putBack();
-    } else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
+    } else if (key === 't' && walker.seated && !busy && built.useful().cup) use('cup', 0);
+    else if (key in ARROWS && !e.shiftKey) walker.turn(...ARROWS[key]);
     else return;
     e.preventDefault();
     wake();
@@ -555,6 +556,13 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   /** Use something, going over to it first if need be. */
   const use = (what: What, far: number) => {
     if (what === 'lamp' || what === 'clock') { host.touch(what); return; }
+    const itself = built.useful()[what]?.use;
+    if (itself) {
+      const sound = itself();
+      if (sound) host.heard(sound);
+      wake();
+      return;
+    }
     const act = what === 'bottle' ? () => void uncork() : () => void rummage();
     const { stand } = built.useful()[what]!;
     if (stand && far > 2.6) void go(stand).then(() => { pending = act; wake(); });

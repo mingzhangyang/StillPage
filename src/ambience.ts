@@ -9,6 +9,7 @@ export type Time = 'auto' | keyof typeof TIMES;
 export const HERE = {
   hall: ['rain', 'fire', 'clock', 'pages'],
   shore: ['waves', 'breeze', 'gulls', 'pages'],
+  woods: ['brook', 'birds', 'leaves', 'pages'],
 } as const;
 export type Where = keyof typeof HERE;
 export type Sound = typeof HERE[Where][number];
@@ -22,17 +23,17 @@ export class Ambience {
   volume = 0.6;
   /** Never kept: every visit begins in silence. */
   on = false;
-  private readonly liked: Record<Where, Sound[]> = { hall: ['rain', 'pages'], shore: ['waves', 'gulls', 'pages'] };
+  private readonly liked: Record<Where, Sound[]> = { hall: ['rain', 'pages'], shore: ['waves', 'gulls', 'pages'], woods: ['brook', 'birds', 'pages'] };
 
   constructor(private readonly store: Storage | null) {
     try {
       const kept: unknown = JSON.parse(store?.getItem(KEY) ?? 'null');
       if (!kept || typeof kept !== 'object') return;
-      const { place, time, lamp, sounds, shore, volume } = kept as Record<string, unknown>;
+      const { place, time, lamp, sounds, shore, woods, volume } = kept as Record<string, unknown>;
       if (isPlace(place)) this.place = place;
       if (time === 'auto' || (typeof time === 'string' && Object.hasOwn(TIMES, time))) this.time = time as Time;
       if (typeof lamp === 'boolean') this.lamp = lamp;
-      for (const [where, list] of [['hall', sounds], ['shore', shore]] as const) if (Array.isArray(list)) this.liked[where] = HERE[where].filter((s) => list.includes(s));
+      for (const [where, list] of [['hall', sounds], ['shore', shore], ['woods', woods]] as const) if (Array.isArray(list)) this.liked[where] = HERE[where].filter((s) => list.includes(s));
       if (typeof volume === 'number' && volume >= 0 && volume <= 1) this.volume = volume;
     } catch { /* then as it was meant to be */ }
   }
@@ -40,7 +41,7 @@ export class Ambience {
   save(): void {
     const { place, time, lamp, liked, volume } = this;
     try {
-      this.store?.setItem(KEY, JSON.stringify({ place, time, lamp, sounds: liked.hall, shore: liked.shore, volume }));
+      this.store?.setItem(KEY, JSON.stringify({ place, time, lamp, sounds: liked.hall, shore: liked.shore, woods: liked.woods, volume }));
     } catch { /* then only for now */ }
   }
 

@@ -1,6 +1,6 @@
 import { type Ambience, type Sound, SOUNDS, type Time } from './ambience';
 
-const NAMES: Record<Sound, string> = { rain: '细雨', fire: '炉火', clock: '钟摆', waves: '海浪', breeze: '海风', gulls: '鸟与虫', pages: '翻书声' };
+const NAMES: Record<Sound, string> = { rain: '细雨', fire: '炉火', clock: '钟摆', waves: '海浪', breeze: '海风', gulls: '鸟与虫', brook: '溪流', birds: '林中鸟鸣', leaves: '风过树梢', pages: '翻书声' };
 export const heard = ({ on, sounds }: Ambience) => (on ? `声音：${sounds.map((s) => NAMES[s]).join('、')}` : '声音已关');
 
 /** The panel for light and sound. `light` and `sound`: what the reader likes has changed. */
