@@ -58,7 +58,8 @@ function drawCover(c: CanvasRenderingContext2D, p: Volume, isNotebook: boolean):
     c.strokeStyle = c.fillStyle = '#ff0';
     c.lineWidth = 3;
     c.strokeRect(112, 126, 224, 134);
-    c.font = `700 40px ${HAN}`;
+    // "Reading Notes" is longer than its Chinese name, and may have to shrink to the label.
+    fit(c, p.book, (px) => `700 ${px}px ${/[一-鿿]/.test(p.book) ? HAN : LATIN}`, 40, 200);
     c.fillText(p.book, w / 2, 178);
     c.fillRect(144, 218, 160, 2);
     c.fillStyle = '#500';

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { tr } from '../i18n';
 import { notebookSize, sizeOf, type Volume } from './books';
 import { byKeys, middle } from './keys';
 import { type Pick, sheetOf } from './picks';
@@ -550,6 +551,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     card.hidden = false;
     card.classList.toggle('letter', !!letter);
     const [button, back] = ['.bring', '.back'].map((b) => card.querySelector<HTMLButtonElement>(b)!);
+    // The buttons speak the reader's language, whatever that of the thing in the hand.
+    button.lang = back.lang = tr('zh-CN', 'en');
     button.textContent = verb;
     button.hidden = !verb;
     back.textContent = other;
@@ -590,10 +593,10 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     wake();
     const [found] = await Promise.all([host.letter((id) => unit(sheetOf(byId(id).size))), wait(calm.matches ? 0 : 500)]);
     busy = false;
-    if (!found) { say('瓶子里的纸已经看不清了'); return; }
+    if (!found) { say(tr('瓶子里的纸已经看不清了', 'The writing in the bottle has faded')); return; }
     host.heard('open');
     letter = found;
-    hold(found.words, found.from, found.lang, '回去接着读', '放回海里');
+    hold(found.words, found.from, found.lang, tr('回去接着读', 'Read on'), tr('放回海里', 'Throw it back'));
     wake();
   };
   const castOff = () => {
@@ -705,7 +708,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       point(k);
       walker.face(middle(k, rest));
       wake();
-      if (!taught) say('← → 换一本 · 回车取书', 6000);
+      if (!taught) say(tr('← → 换一本 · 回车取书', '← → for another book · Enter to take it'), 6000);
       taught = true;
     },
     onChoose(k, byKey) {

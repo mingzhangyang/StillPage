@@ -1,3 +1,4 @@
+import { lang, tagOf, tr } from './i18n';
 import { type Book, library } from './library';
 import { fit, type Mark, merge, type Notebook } from './notebooks';
 
@@ -7,7 +8,7 @@ export const ROOM = 5;
 export const SHELF = 40;
 
 /** What the reader marked and thought, in all their books: a notebook that lies beside the others. */
-export const NOTEBOOK: Book = { id: 'notebook', lang: 'zh-CN', book: '读书笔记', author: '', cloth: '#22262c', source: '' };
+export const NOTEBOOK: Book = { id: 'notebook', lang: tagOf(lang), book: tr('读书笔记', 'Reading Notes'), author: '', cloth: '#22262c', source: '' };
 
 const DESK = 'stillpage-desk';
 const NOTES = 'stillpage-notes';

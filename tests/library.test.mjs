@@ -754,3 +754,52 @@ test('whoever walks on blindly on the summit does not fall', () => {
     }
   }
 });
+
+test('the language is the one asked for, else the one chosen, else the browser\u2019s', async () => {
+  const { resolve } = await vite.ssrLoadModule('/src/i18n.ts');
+  assert.equal(resolve('en', 'zh', ['zh-CN']), 'en');
+  assert.equal(resolve(null, 'zh', ['en-US']), 'zh');
+  assert.equal(resolve('fr', 'de', ['zh-TW', 'en']), 'zh');
+  assert.equal(resolve(null, null, ['en-GB', 'zh-CN']), 'en');
+  assert.equal(resolve(null, null, ['ja', 'zh-Hant-HK', 'en']), 'zh');
+  assert.equal(resolve(null, null, ['ja', 'fr']), 'en');
+  assert.equal(resolve(null, null, []), 'en');
+});
+
+test('everything written in index.html can be said in both languages', async () => {
+  const { PAGE } = await vite.ssrLoadModule('/src/i18n.ts');
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const unescape = text => text.replaceAll('&#10;', '\n');
+  const used = new Set();
+  // The Chinese in the file is what is read before the script runs, so the two must agree.
+  for (const [, key, text] of html.matchAll(/ data-t="([\w-]+)"[^>]*>([^<]*)</g)) {
+    used.add(key);
+    assert.equal(unescape(text), PAGE[key][0], key);
+  }
+  for (const [data, attribute] of [['data-t-label', 'aria-label'], ['data-t-placeholder', 'placeholder']]) {
+    for (const [tag, key] of html.matchAll(new RegExp(`<[^>]* ${data}="([\\w-]+)"[^>]*>`, 'g'))) {
+      used.add(key);
+      assert.equal(unescape(new RegExp(` ${attribute}="([^"]*)"`).exec(tag)[1]), PAGE[key][0], key);
+    }
+  }
+  // Nothing Chinese is left unmarked, but for the name by which Chinese readers find their language.
+  const rest = html.replace(/<([a-z0-9]+)[^>]* data-t="[^"]*"[^>]*>[^<]*<\/\1>/g, '')
+    .replace(/<[^>]* data-t-(label|placeholder)="[^"]*"[^>]*>/g, '')
+    .replace(/<legend>语言 · Language<\/legend>|<span lang="zh-CN">中文<\/span>|<!--[^]*?-->/g, '');
+  assert.doesNotMatch(rest, /\p{Script=Han}/u);
+  // The names of the sounds are said by the keys that switch them, too.
+  for (const key of Object.values(ambience.SOUNDS)) assert.ok(PAGE[key], key);
+  assert.deepEqual([...used].sort(), Object.keys(PAGE).sort());
+  // In English, Chinese stays only where it names what a Chinese app writes.
+  for (const [key, [, en]] of Object.entries(PAGE)) assert.doesNotMatch(en.replace(/微信读书|个笔记|[《》]/g, ''), /\p{Script=Han}/u, key);
+});
+
+test('what was marked is counted in either language', async () => {
+  const { countOf } = await vite.ssrLoadModule('/src/panel.ts');
+  const mark = (text, note = '') => ({ chapter: '', text, note, date: '' });
+  assert.equal(countOf([]), '还没有划线');
+  assert.equal(countOf([mark('甲', '乙')]), '1 条划线 · 1 条想法');
+  assert.equal(countOf([], 'en'), 'No highlights yet');
+  assert.equal(countOf([mark('a'), mark('b', 'c')], 'en'), '2 highlights · 1 thought');
+  assert.equal(countOf([mark('', 'c'), mark('', 'd')], 'en'), '2 thoughts');
+});

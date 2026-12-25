@@ -262,6 +262,16 @@ dialog h2 {
 #ambience legend { padding: 0 0 6px; }
 #ambience .unseen { position: absolute; clip-path: inset(50%); }
 #ambience .wide { grid-column: 1 / -1; }
+#ambience .tongue { grid-template-columns: 1fr 1fr; margin-top: 4px; }
+/* The names of the sounds are longer in English. */
+:root:lang(en) #ambience fieldset:has(.unseen) { grid-template-columns: 1fr 1fr; }
+/* English breaks between words: no button in two lines, no last word on a line of its own. */
+:root:lang(en) #card div { flex-wrap: wrap; justify-content: center; }
+:root:lang(en) button { white-space: nowrap; }
+:root:lang(en) #shelf button { white-space: normal; }
+:root:lang(en) #hint { text-wrap: balance; }
+:root:lang(en) #import p + p { margin-top: 8px; }
+:root:lang(en) dialog h2 { font-family: Georgia, "Times New Roman", "Liberation Serif", serif; }
 #ambience fieldset label { position: relative; cursor: pointer; }
 #ambience fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 #ambience fieldset span { display: grid; place-items: center; min-height: 44px; border: 1px solid #b59f78; border-radius: 12px; }

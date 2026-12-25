@@ -1,5 +1,6 @@
 import { Ambience, isPlace, type Where } from './ambience';
 import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
+import { keepLang, type Lang, lang, tr, translate } from './i18n';
 import type { Book } from './library';
 import { heard, setUpMood } from './mood';
 import { compose, copyWhole, draw, flow, lay, leaf, legible, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
@@ -19,6 +20,8 @@ function storage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
   }
 }
 
+translate();
+
 /* ---------- Which book, and where it lies open ---------- */
 
 /** `?p=<id>` opens a book, `&page=<n>` at that page; `?s=shore`, `?s=woods`, `?s=summit` or `?s=hall` says where. */
@@ -32,6 +35,12 @@ const desk = new Desk(storage('localStorage'), dayOf(new Date()), wanted && (FOR
 
 /** The page to open, when it is not to be just any: `<id> <page>`. */
 const LAST = 'stillpage-page';
+/** Have the same page again when this tab is loaded anew. */
+function remember(): void {
+  try {
+    if (open.page) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
+  } catch { /* then it is another page */ }
+}
 let bidden = asked.has('page') ? `${desk.ids[0]} ${asked.get('page')}` : '';
 try {
   // The browser may take the room away from a tab that stays in the background: after that, the same page again.
@@ -60,10 +69,13 @@ function passage(id: string): Passage {
     // Somewhere else each time it is opened, unless a certain book was asked for.
     const at = desk.mine.findIndex((b) => b.id === desk.leaf);
     desk.leaf = null;
-    return { ...NOTEBOOK, ...nowhere, leaves: leaf(desk.mine, Math.random(), at) };
+    const leaves = leaf(desk.mine, Math.random(), at);
+    // Its name is the interface's, but what is written in it sets how it is read.
+    const han = leaves.some((b) => b.marks.some((m) => /[一-鿿]/.test(m.text + m.note)));
+    return { ...NOTEBOOK, ...nowhere, lang: lang === 'zh' || han ? 'zh-CN' : 'en', leaves };
   }
   const book = desk.book(id);
-  return places.get(id) ?? { ...book, ...nowhere, lines: [`# ${book.book}`, '@ 没有取到这本书的文字，请检查网络后刷新'] };
+  return places.get(id) ?? { ...book, ...nowhere, lines: [`# ${book.book}`, tr('@ 没有取到这本书的文字，请检查网络后刷新', '@ The text did not arrive. Check your connection and reload.')] };
 }
 
 /* ---------- The open spread ---------- */
@@ -87,6 +99,7 @@ const scaleFor = (unit: number) => Math.round(Math.min(Math.max(16 / (SIZE * uni
 
 const nameOf = (p: Pick<Book, 'lang' | 'book'>) => (p.lang === 'en' ? p.book : `《${p.book}》`);
 const named = (p: Passage) => {
+  print.lang = p.lang;
   print.setAttribute('aria-label', [p.leaves ? p.book : nameOf(p), p.author].filter(Boolean).join(' '));
 };
 
@@ -133,7 +146,7 @@ async function letter(unit: (id: string) => number): Promise<Letter | null> {
       const words = quote(at, book.lang, Math.random(), legible(compose(passage, measure, scaleFor(unit(book.id)))));
       if (!words) continue;
       washedUp = { id: book.id, passage };
-      return { id: book.id, words, from: `${nameOf(book)} ${book.author}`, lang: book.lang };
+      return { id: book.id, words, from: `${nameOf(book)}${tr(' ', ', ')}${book.author}`, lang: book.lang };
     } catch (error) {
       console.warn('No letter:', error);
       return null;
@@ -162,7 +175,9 @@ const host: Host = {
   touch: (what) => touched[what](),
   heard(what) {
     player.hear(what);
-    if (what === 'bell' && !(ambience.on && ambience.sounds.includes('pages'))) room.say(ambience.on ? '在“光线与声音”里选上翻书声，就能听见钟声' : '按 M 打开声音，听钟声从山间传回来', 3200);
+    if (what === 'bell' && !(ambience.on && ambience.sounds.includes('pages'))) room.say(ambience.on
+      ? tr('在“光线与声音”里选上翻书声，就能听见钟声', 'Tick “Page turns” under Light & sound to hear the bell')
+      : tr('按 M 打开声音，听钟声从山间传回来', 'Press M for sound, and hear the bell come back from the mountains'), 3200);
   },
   waves: (all) => player.waves(all),
   letter,
@@ -202,15 +217,24 @@ const host: Host = {
     return {
       title: nameOf(book),
       line: [book.author, own && countOf(own.marks)].filter(Boolean).join(' · '),
-      bring: !own ? 'text' : own.marks.length ? '翻开笔记' : '',
+      bring: !own ? 'text' : own.marks.length ? tr('翻开笔记', 'Open my notes') : '',
     };
   },
 };
 
 const PLACES = { hall: () => import('./room/hall'), shore: () => import('./shore'), woods: () => import('./woods'), summit: () => import('./summit') };
 /** From one place to the next, and round again. */
-const OTHER: Record<Where, [Where, string]> = { hall: ['shore', '去海边'], shore: ['woods', '去林中小屋'], woods: ['summit', '去山顶云海'], summit: ['hall', '回图书馆'] };
-const LAMP: Record<Where, string> = { hall: '台灯', shore: '提灯', woods: '马灯', summit: '风灯' };
+const OTHER: Record<Where, [Where, string]> = {
+  hall: ['shore', tr('去海边', 'To the shore')],
+  shore: ['woods', tr('去林中小屋', 'To the cabin')],
+  woods: ['summit', tr('去山顶云海', 'To the summit')],
+  summit: ['hall', tr('回图书馆', 'To the library')],
+};
+/** Switched on or off with a key: what is said of the lamp of each place. */
+const LAMP = tr<(where: Where, on: boolean) => string>(
+  (where, on) => `${{ hall: '台灯', shore: '提灯', woods: '马灯', summit: '风灯' }[where]}已${on ? '开' : '关'}`,
+  (where, on) => `${{ hall: 'Desk lamp', shore: 'Lantern', woods: 'Hurricane lamp', summit: 'Storm lantern' }[where]} ${on ? 'on' : 'off'}`,
+);
 let room: Room;
 
 /** Show the plain page: without WebGL, or if the room fails to load, it is still there to read. */
@@ -228,9 +252,7 @@ async function enter(where: Where): Promise<void> {
   classList.add('loading');
   host.elsewhere.textContent = OTHER[where][1];
   host.canvas.addEventListener('webglcontextlost', () => {
-    try {
-      if (open.page && !document.body.classList.contains('leaving')) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
-    } catch { /* then it is another page */ }
+    if (!document.body.classList.contains('leaving')) remember();
   });
   try {
     const [{ enterRoom }, { place }] = await Promise.all([import('./room'), PLACES[where](), ready(desk.ids[0])]);
@@ -269,8 +291,21 @@ const sound = async () => {
   const { hour } = light();
   night = hour > 18.2 || hour < 5.9;
   const well = await player.play(ambience.on ? ambience.sounds : [], ambience.volume, night);
-  if (!well) room.say('有的声音没有取到，请检查网络后再试');
+  if (!well) room.say(tr('有的声音没有取到，请检查网络后再试', 'Some sounds did not arrive. Check your connection and try again.'));
 };
+
+/** The words are settled when the page is loaded, so another language is another loading: same book, same page, same place. */
+function speak(next: Lang): void {
+  if (next === lang) return;
+  desk.save();
+  ambience.save();
+  remember();
+  const url = new URL(location.href);
+  // What the address asked for has been had, and might no longer be where the reader is.
+  for (const name of ['p', 'page', 's', 'lang']) url.searchParams.delete(name);
+  if (!keepLang(next)) url.searchParams.set('lang', next);
+  location.replace(url.href);
+}
 
 whenVisible()
   .then(() => enter(ambience.place))
@@ -280,13 +315,17 @@ whenVisible()
       get free() { return !document.body.classList.contains('loading') && room.free; },
       restock: (yes: boolean) => room.restock(yes),
       say: (words: string, ms?: number) => room.say(words, ms),
-      get shelf() { return ambience.place === 'hall' ? '右手边第一排书架' : '图书馆右手边第一排书架'; },
+      get shelf() {
+        return ambience.place === 'hall'
+          ? tr('右手边第一排书架', 'the first bookcase on your right')
+          : tr('图书馆右手边第一排书架', 'the first bookcase on your right in the library');
+      },
     };
     setUpPanel(byId<HTMLDialogElement>('import'), byId<HTMLButtonElement>('mine'), desk, here);
     const { open: openMood } = setUpMood(byId<HTMLDialogElement>('ambience'), byId<HTMLButtonElement>('mood'), ambience, () => {
       change();
       void sound();
-    }, () => void sound());
+    }, () => void sound(), speak);
     touched.lamp = () => {
       ambience.lamp = !ambience.lamp;
       ambience.save();
@@ -299,7 +338,7 @@ whenVisible()
       const key = e.key.toLowerCase();
       if (key === 'l') {
         touched.lamp();
-        room.say(`${LAMP[ambience.place]}已${ambience.lamp ? '开' : '关'}`, 1800);
+        room.say(LAMP(ambience.place, ambience.lamp), 1800);
       } else if (key === 'm') {
         ambience.play(!ambience.on);
         void sound();
@@ -313,6 +352,6 @@ whenVisible()
       const { hour } = light();
       if (ambience.on && night !== (hour > 18.2 || hour < 5.9)) void sound();
     });
-    room.say('拖动环顾四周 · 滚轮抬头低头', 5000);
+    room.say(tr('拖动环顾四周 · 滚轮抬头低头', 'Drag to look around · Scroll to look up and down'), 5000);
   })
   .catch(flatten);

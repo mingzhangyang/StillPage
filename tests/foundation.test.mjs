@@ -46,7 +46,7 @@ test('from the page one gets to the sources of the texts and their licence', asy
   for (const out of ['dist/app', 'dist/extension']) {
     const html = await readFile(`${out}/index.html`, 'utf8');
     // Once in the panel, once on the plain page that stands in for the room.
-    assert.equal([...html.matchAll(/<a class="sources" href="\.\/books\/README\.txt" target="_blank" rel="noopener">/g)].length, 2, out);
+    assert.equal([...html.matchAll(/<a class="sources" href="\.\/books\/README\.txt" target="_blank" rel="noopener"(?: data-t="sources")?>/g)].length, 2, out);
     const sources = await readFile(`${out}/books/README.txt`, 'utf8');
     // The mark in front tells browsers it is UTF-8; without it, Chrome garbles the Chinese in an extension.
     assert.ok(sources.startsWith('\ufeff'));
@@ -69,8 +69,23 @@ test('the website can be served by Cloudflare as it is, under the same policy as
   assert.ok(rules[0].startsWith('/*\n') && rules[0].includes(`  Content-Security-Policy: ${manifest.content_security_policy.extension_pages}\n`));
   assert.match(rules[1], /^\/assets\/\*\n {2}! Cache-Control\n {2}Cache-Control: .*immutable\n$/);
   for (const name of await readdir('dist/app/assets')) assert.match(name, /-[\w-]{8}\.\w+$/, 'kept for a year, so its name has to change with it');
-  // Chrome does not load an extension with such a file in it.
-  assert.deepEqual((await readdir('dist/extension', { recursive: true })).filter(f => /(^|\/)_/.test(f)), []);
+  // Chrome does not load an extension with such a file in it, except for the translations it asks for.
+  assert.deepEqual((await readdir('dist/extension', { recursive: true })).filter(f => /(^|\/)_/.test(f) && !/^_locales(\/|$)/.test(f)), []);
+});
+test('the extension is named and described in the language of the browser', async () => {
+  const manifest = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
+  const locales = await readdir('dist/extension/_locales');
+  assert.deepEqual(locales.sort(), ['en', 'zh_CN', 'zh_TW']);
+  assert.ok(locales.includes(manifest.default_locale));
+  const wanted = [...JSON.stringify(manifest).matchAll(/__MSG_(\w+?)__/g)].map(m => m[1]);
+  assert.deepEqual(wanted.sort(), ['description', 'name']);
+  for (const locale of locales) {
+    const messages = JSON.parse(await readFile(`dist/extension/_locales/${locale}/messages.json`, 'utf8'));
+    for (const key of wanted) assert.ok(messages[key]?.message, `${locale} ${key}`);
+    // What Chrome allows.
+    assert.ok([...messages.name.message].length <= 75 && [...messages.description.message].length <= 132, locale);
+    if (locale === 'en') assert.doesNotMatch(Object.values(messages).map(m => m.message).join(), /\p{Script=Han}/u);
+  }
 });
 function luminance(hex) {
   const channels = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);

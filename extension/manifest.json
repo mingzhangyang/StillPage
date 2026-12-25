@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "StillPage · 静页",
+  "name": "__MSG_name__",
   "version": "0.0.0",
-  "description": "An open book in every new tab: at a library desk, or on a lounger by the sea. 打开新标签页，坐到图书馆的书桌前，或躺到海边看书。",
+  "description": "__MSG_description__",
+  "default_locale": "en",
   "minimum_chrome_version": "114",
   "icons": {
     "16": "icons/16.png",

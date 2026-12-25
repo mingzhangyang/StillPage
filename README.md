@@ -87,13 +87,19 @@ The sun rises behind you and lights the snow first; when it is low and at your b
 
 ## Light and sound / 光线与声音
 
-Raise your head and choose “光线与声音”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. In the woods it rises beyond the brook and sets behind the cabin; on the summit it rises at your back and sets beside the mountains. No location is asked for.
+Raise your head and choose “Light & sound”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. In the woods it rises beyond the brook and sets behind the cabin; on the summit it rises at your back and sets beside the mountains. No location is asked for.
 
 抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。在海边，太阳从海面左侧升起、右侧落下，之后是余晖、月亮和水上的月光、星星与灯塔的光。在林中，太阳从溪流那边升起，落到小屋后面；在山顶，太阳从身后升起，落在雪山旁边。不请求定位。
 
 Rain, a fire, a clock and the sound of the books can be heard, each on its own or together; at the beach waves, wind, and gulls, or crickets at night. Each wave is heard when it breaks. In the woods there are the brook, birds, or crickets and an owl at night, and wind in the crowns; with the sound of the books on, the tea is heard as well. On the summit there are the wind, the pine, and chimes under the corners of the roof; the bell belongs to the sound of the books. Every visit begins in silence: nothing is loaded or played until you switch sound on, and a tab out of sight is silent. Your choices are kept in this browser.
 
 可以听细雨、炉火、钟摆和翻书声，单独或一起；海边是海浪、海风、海鸥，夜里换成虫鸣，每一声浪都和眼前破碎的那道浪同步；林中是溪流、鸟鸣（夜里换成虫鸣和猫头鹰）和树梢的风，开着翻书声时也能听到喝茶、倒茶；山顶是山风、松涛和檐角风铃，钟声也随翻书声开关。每次打开都从安静开始：开启之前不加载也不播放，页面不在眼前时自动停止。选择保存在当前浏览器。
+
+## Language / 语言
+
+The interface is in Chinese or English, whichever of the two comes first among the browser's languages, and English for everybody else. The other one can be chosen under “Light & sound”, and is remembered in this browser; `?lang=en` or `?lang=zh` asks for one by address. The books stay in the language they are in. The name and description of the extension follow the language of Chrome itself.
+
+界面有中文和英文两种：按浏览器的语言顺序，先出现哪个就用哪个，两个都没有则用英文。也可以在“光线与声音”里手动切换，选择保存在当前浏览器；`?lang=zh`、`?lang=en` 可以在地址里指定。书的内容不随界面语言改变。扩展的名称和简介跟随 Chrome 自身的语言。
 
 ## A certain page / 指定一页
 
@@ -103,7 +109,7 @@ Rain, a fire, a clock and the sound of the books can be heard, each on its own o
 
 ## Your own books / 放入自己的书
 
-Raise your head at the desk and choose “放入我的书”. Paste, choose or drop in any of these, several books at a time:
+Raise your head at the desk and choose “Add my books”. Paste, choose or drop in any of these, several books at a time:
 
 坐在书桌前抬头，点“放入我的书”，粘贴、选择或拖入下面任何一种，可以一次放多本：
 
