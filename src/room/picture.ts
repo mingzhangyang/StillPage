@@ -96,7 +96,13 @@ export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camer
     uniforms: { from: { value: null }, one: { value: new THREE.Vector2() }, first: { value: 0 } },
     fragmentShader: /* glsl */`
       in vec2 vUv; out vec4 colour; uniform sampler2D from; uniform vec2 one; uniform float first;
-      vec3 get(vec2 o) { vec3 c = texture(from, vUv + o * one).rgb; return first > 0.5 ? min(c, vec3(24.0)) / (1.0 + max(c.r, max(c.g, c.b)) * 0.05) : c; }
+      vec3 get(vec2 o) {
+        vec3 c = texture(from, vUv + o * one).rgb;
+        if (first < 0.5) return c;
+        // A single dot that is not a number would spread with the glow, and black out half the picture.
+        if (any(isnan(c))) return vec3(0.0);
+        return min(c, vec3(24.0)) / (1.0 + max(c.r, max(c.g, c.b)) * 0.05);
+      }
       void main() { colour = vec4(get(vec2(0.0)) * 0.5 + 0.125 * (get(vec2(1.0)) + get(vec2(-1.0)) + get(vec2(1.0, -1.0)) + get(vec2(-1.0, 1.0))), 1.0); }`,
   });
   const up = sheet({

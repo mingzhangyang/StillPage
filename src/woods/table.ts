@@ -110,7 +110,8 @@ export function vapour(air: Air, foot: V3, wide: number, high: number, strength:
         p.x += (soft2(vec2(p.y * 7.0 - t * 5.0, t + 4.0)) - 0.5) * p.y * 0.22;
         float x = abs(p.x - 0.5) * 2.0;
         float wide = mix(0.16, 0.62, p.y);
-        float a = smoothstep(wide, 0.0, x) * smoothstep(0.0, 0.08, p.y) * pow(1.0 - vUv.y, 1.3);
+        // Dots that the upper edge only grazes are worked out beyond it, where 1 - y is negative and has no such power.
+        float a = smoothstep(wide, 0.0, x) * smoothstep(0.0, 0.08, p.y) * pow(max(1.0 - vUv.y, 0.0), 1.3);
         float wisp = soft2(vec2(p.x * 7.0, p.y * 3.4 - t * 4.2)) * 0.65 + soft2(vec2(p.x * 17.0, p.y * 7.0 - t * 8.0)) * 0.35;
         a *= smoothstep(0.3, 0.85, wisp) * strength * smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
         vec3 v = normalize(cameraPosition - vWorld);

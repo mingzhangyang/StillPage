@@ -138,7 +138,7 @@ export function far(matters: Matters, foam: THREE.Texture, lumps: THREE.Texture)
   const beams = new THREE.Mesh(merge([0, Math.PI].map((a) => new THREE.CylinderGeometry(9, 0.7, 260, 28, 24, true).translate(0, 130, 0).rotateZ(-Math.PI / 2).rotateY(a))), new THREE.ShaderMaterial({
     ...additive, side: THREE.DoubleSide, uniforms: { lit },
     vertexShader: 'varying float far; varying float edge; void main() { far = length(position) / 260.0; vec4 m = modelViewMatrix * vec4(position, 1.0); edge = abs(dot(normalize(normalMatrix * normal), normalize(m.xyz))); gl_Position = projectionMatrix * m; }',
-    fragmentShader: 'uniform float lit; varying float far; varying float edge; void main() { gl_FragColor = vec4(vec3(1.0, 0.9, 0.66) * lit * 0.016 * pow(edge, 1.8) * pow(1.0 - far, 1.4) / (0.16 + far), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'uniform float lit; varying float far; varying float edge; void main() { gl_FragColor = vec4(vec3(1.0, 0.9, 0.66) * lit * 0.016 * pow(edge, 1.8) * pow(max(1.0 - far, 0.0), 1.4) / (0.16 + far), 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
   }));
   const flare = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     ...additive, uniforms: { lit, flash },
