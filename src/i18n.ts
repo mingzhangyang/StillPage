@@ -52,6 +52,8 @@ export function keepLang(next: Lang): boolean {
 export const PAGE: Record<string, readonly [zh: string, en: string]> = {
   title: ['StillPage · 静页', 'StillPage'],
   sources: ['文本来源', 'Text sources'],
+  'page-back': ['上一页', 'Previous page'],
+  'page-on': ['下一页', 'Next page'],
   held: ['手里的东西', 'In your hands'],
   bring: ['带回桌上', 'Bring to the desk'],
   back: ['放回书架', 'Put it back'],

@@ -64,7 +64,16 @@ def chapters(text, start, end, heading, name, loose=False):
 
 def pride(t):
     t = t.replace('Chapter I.]', ']\n\nCHAPTER I.\n\n').replace('Chapter XLVI.', 'CHAPTER XLVI.')
-    return chapters(t, r'^CHAPTER I\.$', r'^ *THE\s+END', rf'^CHAPTER ({ROMAN})\.?$', lambda m: f'Chapter {m[1]}')
+    # The first lines of letters still have marks around them that told the typesetter where to put them.
+    t = re.sub(r'/\*(?: (?:NIND|RIGHT))? (.*?) \*/', r'\1', t)
+    lines = []
+    for line in chapters(t, r'^CHAPTER I\.$', r'^ *THE\s+END', rf'^CHAPTER ({ROMAN})\.?$', lambda m: f'Chapter {m[1]}'):
+        # A picture stood in the middle of a paragraph: it goes on with a small letter.
+        if line[0].islower():
+            lines[-1] += ' ' + line
+        else:
+            lines.append(line)
+    return lines
 
 
 def walden(t):
@@ -72,6 +81,8 @@ def walden(t):
              'Brute Neighbors', 'House-Warming', 'Former Inhabitants and Winter Visitors', 'Winter Animals', 'The Pond in Winter', 'Spring', 'Conclusion']
     pattern = '|'.join(re.escape(n).replace(r'\ ', r'\s+') for n in names)
     first = [m.start() for m in re.finditer(r'^Economy$', t, re.M)][-1]
+    # Where the map of the pond was, the name of its file is left.
+    t = t.replace('\nwalden_pond_map\n', '\n')
     return chapters(t[first:], r'^Economy$', r'^THE END', rf'^({pattern})$', lambda m: re.sub(r'\s+', ' ', m[1]))
 
 

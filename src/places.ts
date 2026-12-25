@@ -8,15 +8,25 @@ import type { Book } from './library';
  * `@ ` an author or a source, and `> ` a stanza, its verses kept apart by bars.
  */
 
+/** A character of a book: the part it is in, and how many come before it there. */
+export interface Spot { part: number; at: number }
+/** A character among the lines of a place. */
+export interface Mark { line: number; at: number }
+
 /** Where a book lies open. */
 export interface Place {
   chapter: string;
-  /** Number on the left-hand page: even, as in any book. */
+  /** Number on the left-hand page: even, as in any book. Without one, none is printed. */
   page: number;
   /** What is to be read from there on; more than fits on two pages. */
   lines: string[];
   /** The first line begins in the middle of a paragraph. */
   continued: boolean;
+  /** The first character that is to be read, and where in the book each of the lines begins. */
+  from: Spot;
+  spots: Spot[];
+  /** The next two pages begin here, even if there is room for more on these. */
+  stop?: Mark;
 }
 
 /** Characters on two pages, more or less. */
@@ -34,7 +44,7 @@ export function find({ id, lang }: Book, page: number): { part: number; at: numb
 }
 
 /** From `at` on, or from close by, where a reader can begin: at a heading, a paragraph, a stanza or at least a sentence. */
-export function begin(text: string, at: number, lang: Book['lang']): Omit<Place, 'page'> {
+export function begin(text: string, at: number, lang: Book['lang']): number {
   const span = SPAN[lang];
   const lines = text.trimEnd().split('\n');
   // Enough has to follow to fill both pages.
@@ -47,40 +57,95 @@ export function begin(text: string, at: number, lang: Book['lang']): Omit<Place,
   while (head > 0 && !lines[head].startsWith('#')) above += lines[--head].length + 1;
   while (head > 0 && lines[head - 1].startsWith('#')) head--;
   const verse = lines[i].startsWith('> ');
-  let first = '';
+  let into = 0;
   if (above <= span * (verse ? 0.6 : 0.35)) i = head;
   else if (verse) {
     const verses = lines[i].slice(2).split('|');
-    while (verses.length > 4 && rest > verses[0].length) rest -= verses.shift()!.length + 1;
-    first = `> ${verses.join('|')}`;
+    into = 2;
+    while (verses.length > 4 && rest > verses[0].length) {
+      const past = verses.shift()!.length + 1;
+      rest -= past;
+      into += past;
+    }
   } else if (lines[i].length > span * 0.35 && rest > span * 0.18) {
     const stop = lang === 'en' ? /[.!?][”’)]*_? +(?=[_“‘(]*[A-Z])/g : /[。！？；][”’）]*/g;
     stop.lastIndex = rest;
     const end = stop.exec(lines[i]) ? stop.lastIndex : lines[i].length;
-    if (lines[i].length - end > 40) {
-      // Italics may have begun before.
-      first = (lines[i].slice(0, end).split('_').length % 2 ? '' : '_') + lines[i].slice(end);
-    } else if (i < lines.length - 1) i++;
+    if (lines[i].length - end > 40) into = end;
+    else if (i < lines.length - 1) i++;
   }
-
-  const chapter = lines.slice(0, i + 1).filter((l) => /^#~? /.test(l)).pop() ?? '';
-  const onward = lines.slice(i);
-  if (first) onward[0] = first;
-  let size = 0;
-  const enough = onward.findIndex((l) => (size += l.length) > span * 3) + 1 || onward.length;
-  return {
-    chapter: chapter.replace(/^#~? /, ''),
-    lines: onward.slice(0, enough).filter((l) => !l.startsWith('#~ ')),
-    continued: !!first && !verse,
-  };
+  return lines.slice(0, i).reduce((sum, l) => sum + l.length + 1, into);
 }
 
-/** Load what stands on a page of a book. */
+const fetched = new Map<string, Promise<string>>();
+function fetchPart(id: string, part: number): Promise<string> {
+  const name = `${id}.${part}`;
+  const text = fetched.get(name) ?? fetch(`${import.meta.env.BASE_URL}books/${name}.txt`).then((answer) => {
+    if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
+    return answer.text();
+  });
+  fetched.set(name, text);
+  // Another time it may arrive.
+  text.catch(() => fetched.delete(name));
+  return text;
+}
+
+/** The parts of a book, by number; those that are not needed are left out. */
+export type Parts = readonly (string | undefined)[];
+/** Load what is needed to show what stands at a spot of a book; or `about` it, to turn a leaf from there either way. */
+export async function gather({ id, lang }: Book, { part, at }: Spot, about = false): Promise<Parts> {
+  const left = lengths[id][part] - at;
+  const numbers = [part];
+  if (left < SPAN[lang] * (about ? 7 : 4) && part + 1 < lengths[id].length) numbers.push(part + 1);
+  if (about && part && at < SPAN[lang] * 6) numbers.push(part - 1);
+  const parts: string[] = [];
+  await Promise.all(numbers.map(async (n) => { parts[n] = await fetchPart(id, n); }));
+  return parts;
+}
+
+const HERE = /^(?:#~? )/;
+/** What is to be read from a spot on, to the letter: what stands before it is on other pages. `until`: where the pages after these begin. */
+export function onward({ id, lang }: Pick<Book, 'id' | 'lang'>, parts: Parts, from: Spot, until?: Spot): Omit<Place, 'page'> {
+  let chapter = '';
+  let continued = false;
+  let first: Spot | undefined;
+  let stop: Mark | undefined;
+  let size = 0;
+  const lines: string[] = [];
+  const spots: Spot[] = [];
+  for (let { part } = from; part < (lengths[id]?.length ?? 1) && size <= SPAN[lang] * 3; part++) {
+    const text = parts[part];
+    if (text === undefined) throw new Error(`${id}.${part} is needed`);
+    let at = 0;
+    for (const line of text.trimEnd().split('\n')) {
+      const into = part === from.part ? Math.max(0, from.at - at) : 0;
+      // The chapter these pages begin in stands above them.
+      if (HERE.test(line) && (!lines.length || !chapter)) chapter = line.replace(HERE, '');
+      if (into < line.length && !line.startsWith('#~ ')) {
+        const verse = line.startsWith('> ');
+        const cut = into > (verse ? 2 : 0) ? into : 0;
+        // Italics may have begun before.
+        const before = cut ? (verse ? '> ' : '') + (line.slice(0, cut).split('_').length % 2 ? '' : '_') : '';
+        if (cut && !verse) continued = true;
+        first ??= { part, at: at + cut };
+        const spot = { part, at: at + cut - before.length };
+        if (until && !stop && (part > until.part || (part === until.part && until.at < at + line.length))) stop = { line: lines.length, at: Math.max(0, until.at - spot.at) };
+        lines.push(before + line.slice(cut));
+        spots.push(spot);
+        size += line.length - cut;
+        if (size > SPAN[lang] * 3) break;
+      }
+      at += line.length + 1;
+    }
+  }
+  return { chapter, lines, continued, from: first ?? from, spots, ...(stop && { stop }) };
+}
+
+/** Open a book at a page, or where one can begin close by. */
 export async function read(book: Book, page: number): Promise<Place> {
   const { part, at } = find(book, page);
-  const answer = await fetch(`${import.meta.env.BASE_URL}books/${book.id}.${part}.txt`);
-  if (!answer.ok) throw new Error(`${book.id}.${part}: ${answer.status}`);
-  return { ...begin(await answer.text(), at, book.lang), page };
+  const from = { part, at: begin(await fetchPart(book.id, part), at, book.lang) };
+  return { ...onward(book, await gather(book, from), from), page };
 }
 
 /** Words that end in a stop without ending a sentence. */

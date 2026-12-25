@@ -17,6 +17,8 @@ export interface Host {
   print: HTMLElement;
   /** Its size in CSS pixels. */
   spread: { width: number; height: number };
+  /** Over the lower corners of the open pages: a button to turn back, and one to turn on, where there is anything to turn to. */
+  corners: { all: HTMLElement; back: HTMLButtonElement; on: HTMLButtonElement };
   /** Raises the head, bends over the book, or leads back to the desk. */
   look: HTMLButtonElement;
   /** Opens the panel for books of the reader's own; the room only shows and hides it. */
@@ -62,6 +64,8 @@ export interface Host {
   ready: (id: string) => Promise<void>;
   /** Set the text of a book. `unit`: screen pixels to a pixel of `spread` while reading. */
   open: (id: string, unit: number) => void;
+  /** Find the pages after those that lie open (1), or before them (-1): null if there are none, or else what has to be done to have their text instead. */
+  leafOver: (by: 1 | -1) => Promise<(() => void) | null>;
   /** The same text for another screen; false if it can stay as it is. */
   reset: (unit: number) => boolean;
   /** The text as a picture, `sharp` pixels to a pixel of `spread`. */
@@ -102,7 +106,7 @@ function watchContext(canvas: HTMLCanvasElement, signal: AbortSignal): void {
 
 /** Sit down somewhere: in the library, on the beach or in the woods. */
 export async function enterRoom(host: Host, place: Place): Promise<Room> {
-  const { canvas, print, look, mine, mood, elsewhere, hint, card, curtain } = host;
+  const { canvas, print, corners, look, mine, mood, elsewhere, hint, card, curtain } = host;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.toneMapping = place.tone;
   renderer.shadowMap.enabled = true;
@@ -124,6 +128,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   let keyed = false; // the reader uses the keyboard, not a pointer
   let keys: ReturnType<typeof byKeys> | null = null;
   let dawning = (_dt: number): boolean => false; // the light is changing
+  let leafing = false; // a leaf is being turned
+  let further: 1 | -1 | 0 = 0; // and then another one
 
   /* ---------- The text on the open book ---------- */
 
@@ -140,7 +146,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     // Only words that lie still under the eyes can be selected; screen readers always find them.
     const there = !stage || (walker.overBook && stage.picks.flat);
     if (print.classList.contains('away') === there) print.classList.toggle('away', !there);
-    if (there) placeText(print, host.spread, sheet(), camera, innerWidth, innerHeight, rest);
+    if (there || walker.reading) placeText(print, host.spread, sheet(), camera, innerWidth, innerHeight, rest);
   };
 
   /* ---------- Drawing: only while something moves ---------- */
@@ -231,6 +237,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     look.hidden = !!holding || busy || !card.hidden;
     mine.hidden = look.hidden || !walker.seated || walker.reading || place.id !== 'hall';
     mood.hidden = elsewhere.hidden = look.hidden || walker.reading;
+    const away = look.hidden || !walker.reading;
+    if (corners.all.hidden !== away) { corners.all.hidden = away; if (stage) reachFor(); }
     keys?.show(!look.hidden && !walker.reading);
     if (!told && !walker.reading && !busy) {
       told = true;
@@ -338,7 +346,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   const within = (e: Event, what: string) => e.target instanceof Element && e.target.closest(what) !== null;
   const overText = (e: Event) => within(e, '.text');
   const overPanel = (e: Event) => within(e, 'button, dialog, #card');
-  let drag: { id: number; x: number; y: number; far: number } | null = null;
+  let drag: { id: number; x: number; y: number; far: number; corner: boolean } | null = null;
+  let dragged = false; // the last touch moved the view, and is not a click on a corner
   let hovered: Pick | null = null;
   const point = (k: Pick | null, thing = false) => {
     document.body.classList.toggle('pointing', !!k || thing);
@@ -353,8 +362,10 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     keyed = false;
     if (!overPanel(e)) keys?.leave();
     // A mouse over the text selects it; anywhere else, and with touch, it moves the view.
-    if (drag || e.button !== 0 || overPanel(e) || (e.pointerType === 'mouse' && overText(e))) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 };
+    const corner = within(e, '#corners');
+    if (drag || e.button !== 0 || (overPanel(e) && !corner) || (e.pointerType === 'mouse' && overText(e))) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0, corner };
+    dragged = false;
     if (e.pointerType === 'mouse') {
       e.preventDefault();
       getSelection()?.empty();
@@ -380,7 +391,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   }, { signal });
   const release = (e: PointerEvent) => {
     if (drag?.id !== e.pointerId) return;
-    const click = drag.far < 6 && e.type === 'pointerup';
+    dragged = drag.far >= 6;
+    const click = !dragged && !drag.corner && e.type === 'pointerup';
     drag = null;
     document.body.classList.remove('dragging');
     walker.settle();
@@ -420,6 +432,12 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       return;
     }
     if (key in ARROWS || WALK_KEYS.includes(key)) keyed = true;
+    if (key === 'pagedown' || key === 'pageup') {
+      if (!walker.reading) return;
+      e.preventDefault();
+      void leafOver(key === 'pagedown' ? 1 : -1, true);
+      return;
+    }
     if (key === 'escape' || key === 'home') {
       if (busy) return;
       if (letter) castOff();
@@ -449,6 +467,50 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   addEventListener('blur', () => walker.keys.clear(), { signal });
   // A tab that comes back into view goes on where it was.
   document.addEventListener('visibilitychange', () => { last = 0; if (!document.hidden) wake(); }, { signal });
+
+  /* ---------- Leaves ---------- */
+
+  /** Turn to the next pages (1), or to those before (-1). `paged`: where only one page is in view, first go on to the other. */
+  const leafOver = async (by: 1 | -1, paged = false): Promise<void> => {
+    const book = picks.opened;
+    if (busy || holding || letter || !book || !walker.reading) return;
+    if (leafing) { further = by; return; }
+    if (paged && walker.across(by)) { wake(); return; }
+    if (book.volume.id === host.notebook.id) return;
+    leafing = true;
+    try {
+      const open = await host.leafOver(by);
+      // Meanwhile the reader may have looked up, taken another book or gone somewhere else.
+      if (busy || picks.opened !== book || !walker.reading || signal.aborted) further = 0;
+      else if (open) {
+        open();
+        host.heard('turn');
+        walker.begin(by);
+        const turned = picks.turnLeaf(by, host.draw(sharpness()), 820);
+        wake();
+        await turned;
+      } else say(by > 0 ? tr('这本书到这里就读完了', 'This is where the book ends') : tr('这是书的第一页', 'This is the first page of the book'), 2600);
+    } catch (error) {
+      console.warn('No leaf:', error);
+      further = 0;
+      if (!signal.aborted) say(tr('没有取到后面的文字，请检查网络后再试', 'The next pages did not arrive. Check your connection and try again.'));
+    }
+    leafing = false;
+    reachFor();
+    const next = further;
+    further = 0;
+    if (next) void leafOver(next, paged);
+  };
+  /** The corner lifts under a mouse, or when the keyboard comes to it. */
+  function reachFor(): void {
+    const at = (b: HTMLElement) => !corners.all.hidden && !b.hidden && b.matches(':hover, :focus-visible') && !matchMedia('(hover: none)').matches;
+    picks.reachFor(at(corners.on) ? 1 : at(corners.back) ? -1 : 0);
+    wake();
+  }
+  for (const [corner, by] of [[corners.back, -1], [corners.on, 1]] as const) {
+    for (const what of ['pointerenter', 'pointerleave', 'focus', 'blur']) corner.addEventListener(what, reachFor, { signal });
+    corner.addEventListener('click', (e) => { if (!e.detail || !dragged) void leafOver(by, !e.detail); }, { signal });
+  }
 
   /* ---------- Books in the hand and on the desk ---------- */
 
@@ -754,6 +816,6 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       renderer.forceContextLoss();
     },
   };
-  if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene: built.scene, camera, walker, picks, stage: built, wake, use, uncork, shown: () => shown, light: room.light, choose, bring, putBack, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: !!pending, letter }) } });
+  if (import.meta.env.DEV) Object.assign(window, { stillpage: { renderer, scene: built.scene, camera, walker, picks, stage: built, wake, use, uncork, shown: () => shown, light: room.light, choose, bring, putBack, leafOver, state: () => ({ busy, holding: holding?.volume.id ?? null, pending: !!pending, letter }) } });
   return room;
 }

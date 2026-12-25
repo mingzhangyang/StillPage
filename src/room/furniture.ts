@@ -91,7 +91,7 @@ export function openBook(): { left: THREE.Group; right: THREE.Group; ribbon: THR
       c.fillRect(0, y, 64, 1);
     }
   });
-  const paper = std({ map: fibre, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
+  const paper = std({ name: 'paper', map: fibre, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
   // The cut edges of the pages, seen against the light, are still paper.
   const edge = std({ map: edges, roughness: 1, side: THREE.DoubleSide, emissive: '#8a7248', emissiveIntensity: 0.22 });
 

@@ -114,6 +114,18 @@ export class Walker {
     this.lookAt(yaw + Math.PI * 2 * Math.round((this.look.yaw - yaw) / (Math.PI * 2)), this.seated ? Math.max(pitch, this.grounds.lowest) : pitch);
   }
 
+  /** Over a single page, move on (1) or back (-1) to the other one of the two; false if that is not where it lies. */
+  across(by: 1 | -1): boolean {
+    if (!this.single || (by > 0) === (-this.aim.yaw > PAGE_YAW / 2)) return false;
+    this.aim.yaw = by > 0 ? -PAGE_YAW : 0;
+    return true;
+  }
+
+  /** Over a single page: a leaf is being turned, and what is to be read next is on the other side. */
+  begin(by: 1 | -1): void {
+    if (this.single) this.aim.yaw = by > 0 ? 0 : -PAGE_YAW;
+  }
+
   /** Over a single page, come to rest on one page or the other, not between. */
   settle(): void {
     const right = -this.aim.yaw;
