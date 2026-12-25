@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 
-let vite, notebooks, library, lengths, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
+let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -12,7 +12,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'turn', 'room/leaf', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -131,8 +131,11 @@ test('the lines everybody knows are in their books', () => {
 
 const lie = (book, number) => {
   const { part, at } = places.find(book, number);
-  return { ...book, ...places.begin(texts[book.id][part], at, book.lang), page: number };
+  const from = { part, at: places.begin(texts[book.id][part], at, book.lang) };
+  return { ...book, ...places.onward(book, texts[book.id], from), page: number };
 };
+/** The same for a text that is not in the library. */
+const enter = (text, at, lang) => places.onward({ id: '', lang }, [text], { part: 0, at: places.begin(text, at, lang) });
 
 test('every page of a book can come up, in order, and each begins where one can begin', () => {
   for (const b of library) {
@@ -163,10 +166,10 @@ test('every page of a book can come up, in order, and each begins where one can 
 
 test('italics and stanzas that are entered halfway stay what they are', () => {
   const long = `# One\n${'Plain words here. '.repeat(40)}_${'Slanted words here. '.repeat(40)}_ ${'More words. '.repeat(400)}\n`;
-  const { lines, continued } = places.begin(long, 1000, 'en');
+  const { lines, continued } = enter(long, 1000, 'en');
   assert.ok(continued && lines[0].startsWith('_Slanted'));
   const poem = `# 一\n## 诗\n> ${Array.from({ length: 200 }, (_, i) => `第${i}句诗在这里，对句也在这里。`).join('|')}\n`;
-  const place = places.begin(poem, 1500, 'zh-CN');
+  const place = enter(poem, 1500, 'zh-CN');
   assert.match(place.lines[0], /^> 第\d+句诗/);
   assert.equal(place.continued, false);
 });
@@ -211,6 +214,125 @@ test('a heading is never left alone at the foot of a page, and a short poem is n
   const cut = (n) => page.compose(lie(poems, n), measure, 1).blocks.some((b, i, all) => b.tag === 'p' && all[i - 2]?.tag === 'h2' && b.lines.length < 13 && new Set(b.lines.map(l => l.page)).size > 1);
   const pages = Array.from({ length: places.lastPage(poems) / 2 }, (_, i) => 2 * i + 2);
   assert.ok(pages.filter(cut).length < pages.length / 5);
+});
+
+/* ---------- Turning leaves ---------- */
+
+/** A text as it is read, without marks and spaces. */
+const bareText = t => t.replace(/^#~ .*$/gm, '').replace(/^(##?|@|>) /gm, '').replace(/[|_\s]/g, '');
+const set = (p, scale) => page.compose(p, measure, scale);
+const turned = (by, p, scale) => turning.turn(by, p, texts[p.id], measure, scale);
+
+test('leaf after leaf, nothing is left out and nothing comes twice, wherever one begins and whichever way one turns', () => {
+  library.forEach((book, k) => {
+    const parts = texts[book.id];
+    const last = places.lastPage(book);
+    const whole = parts.map(bareText).join('');
+    // Where one part of the text gives way to the next, near both ends, and somewhere in between.
+    const starts = [2, last, 2 * Math.ceil(last * 0.31), ...parts.slice(1, 3).map((_, n) => 2 * Math.floor(lengths[book.id].slice(0, n + 1).reduce((a, b) => a + b) / lengths[book.id].reduce((a, b) => a + b) * last / 2) - 2)];
+    starts.filter(n => n >= 2).forEach((number, i) => {
+      const scale = [1, 1.2, 1.35, 1.7][(k + i) % 4];
+      const origin = { ...lie(book, number), scale };
+      const where = `${book.id} ${number} ×${scale}`;
+      let at = bareText(parts.slice(0, origin.from.part).join('')).length + bareText(parts[origin.from.part].slice(0, origin.from.at)).length;
+      const words = p => page.legible(set(p, scale));
+
+      let p = origin;
+      let read = at;
+      const seen = [p];
+      for (let n = 0; n < 5 && p; n++) {
+        const here = words(p);
+        assert.equal(here, whole.slice(read, read + here.length), `${where}, ${n} on`);
+        read += here.length;
+        p = turned(1, p, scale);
+        if (p) { assert.equal(p.page, seen.at(-1).page + 2); seen.push(p); }
+        else assert.equal(read, whole.length, `${where} ends too soon`);
+      }
+      // The way back leads over the same pages.
+      for (let n = seen.length - 1; n; n--) assert.equal(turned(-1, seen[n], scale), seen[n - 1], where);
+
+      p = origin;
+      for (let n = 0; n < 5; n++) {
+        const before = turned(-1, p, scale);
+        if (!before) { assert.ok(turning.isFirst(p), `${where} begins too late`); break; }
+        const spread = set(before, scale);
+        const here = page.legible(spread);
+        if (turning.isFirst(before)) {
+          assert.ok(whole.startsWith(here) && here.length >= at && before.page === 2, `${where}: the first pages`);
+          break;
+        }
+        assert.equal(here, whole.slice(at - here.length, at), `${where}, ${n} back`);
+        assert.ok(linesOf(spread).some(l => l.page === 1), `${where}, ${n} back: only one page`);
+        assert.equal(turned(1, before, scale), p, where);
+        at -= here.length;
+        p = before;
+      }
+    });
+  });
+});
+
+test('from cover to cover and back again', () => {
+  for (const id of ['da-xue', 'zhong-yong', 'dao-de-jing', 'sun-zi', 'nature']) for (const scale of [1, 1.4]) {
+    const book = library.find(b => b.id === id);
+    const whole = texts[id].map(bareText).join('');
+    let p = { ...lie(book, 2), scale };
+    let read = '';
+    const numbers = [];
+    for (let next = p; next; next = turned(1, p, scale)) { p = next; read += page.legible(set(p, scale)); numbers.push(p.page); }
+    assert.equal(read, whole, `${id} ×${scale}`);
+    assert.deepEqual(numbers, numbers.map((_, i) => 2 * i + 2));
+    // Without knowing the way it came.
+    p = { ...p, prev: undefined };
+    let back = 1;
+    for (let before = turned(-1, p, scale); before; before = turned(-1, p, scale)) { p = before; back++; }
+    assert.ok(turning.isFirst(p) && p.page === 2 && Math.abs(back - numbers.length) <= 1, `${id} ×${scale}: ${back} back, ${numbers.length} on`);
+  }
+});
+
+test('in type of another size a book is divided anew, from the same place on', () => {
+  const book = library.find(b => b.id === 'hong-lou');
+  const p = lie(book, 200);
+  turning.fit(p, 1);
+  assert.equal(p.page, 200);
+  const next = turned(1, p, 1);
+  const { from } = next;
+  turning.fit(next, 1.35);
+  assert.deepEqual([next.from, next.page, next.prev, next.next], [from, 202, undefined, undefined]);
+  const before = turned(-1, next, 1.35);
+  assert.notEqual(before, p);
+  // Larger again, the end of these pages is no longer that of the ones before.
+  assert.ok(before.stop);
+  turning.fit(before, 1);
+  assert.ok(!before.stop && set(before, 1).end);
+  // On a small screen there are more pages; a number that was asked for stays all the same.
+  const small = lie(book, 200), asked = { ...lie(book, 200), scale: 0 };
+  turning.fit(small, 1.35);
+  turning.fit(asked, 1.35);
+  assert.ok(small.page > 280 && small.page % 2 === 0 && asked.page === 200);
+});
+
+test('a leaf lies flat on either side, and on its way neither stretches nor goes through the pages', () => {
+  const format = { width: 0.14, height: 0.21, thick: 0.7 };
+  const row = 31;
+  const points = (way, lift) => { const a = leaves.leafAt(way, lift, format); return Array.from({ length: a.length / 3 }, (_, i) => a.slice(i * 3, i * 3 + 3)); };
+  const length = (of, r) => of.slice(r * row, (r + 1) * row).reduce((sum, [x, y], i, all) => sum + (i ? Math.hypot(x - all[i - 1][0], y - all[i - 1][1]) : 0), 0);
+  const [right, left] = [points(0, 0), points(1, 0)];
+  right.forEach(([x, y, z], i) => {
+    assert.ok(Math.abs(x + left[i][0]) < 1e-6 && Math.abs(y - left[i][1]) < 1e-6 && z === left[i][2]);
+    assert.ok(x >= 0 && x <= format.width + 1e-6);
+  });
+  const flat = right[row - 1][1];
+  for (let way = 0; way <= 1.0001; way += 0.02) {
+    const leaf = points(Math.min(way, 1), 0);
+    for (let r = 0; r * row < leaf.length; r += 7) assert.ok(Math.abs(length(leaf, r) - length(right, r)) < 1e-5);
+    // Beyond the gutter it is never lower than where it lies at rest.
+    for (const [x, y] of leaf) if (Math.abs(x) > 0.02) assert.ok(y > flat - 0.0006, `${way.toFixed(2)}: ${x} ${y}`);
+  }
+  // Under a hand only the lower outer corner lifts.
+  const lifted = points(0, 1);
+  const corner = right.length - 1;
+  assert.ok(lifted[corner][1] > flat + 0.01);
+  lifted.forEach(([x, y, z], i) => { if (x < format.width * 0.6 || z < 0) assert.deepEqual([x, y, z], [...right[i]]); });
 });
 
 const written = (book, n, more = {}) => ({ book, author: '', marks: Array.from({ length: n }, (_, i) => ({ chapter: '第一章', text: `${book}第${i}条，` + '字'.repeat(40), note: '', date: '', ...more })) });

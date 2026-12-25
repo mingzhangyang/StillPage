@@ -31,7 +31,7 @@ const PAGES = {
 const TEA = { sip: [[0, 3.6]], pour: [[3.8, 5]] };
 /** The bell on the summit, how long it takes to come back from the mountains and die away, and how long the beam takes to reach it. */
 const BELL = [0, 15.5], REACHED = 0.8;
-export type Deed = keyof typeof PAGES | keyof typeof TEA | 'bell';
+export type Deed = keyof typeof PAGES | 'turn' | keyof typeof TEA | 'bell';
 /** The same for single waves in waves.mp3, and for the calls in gulls.mp3 and birds.mp3: the owls' come last. */
 const WAVES = [[0, 7.4], [7.7, 7], [15, 6.6], [21.9, 6.4]];
 const CALLS = [[0, 5.49], [5.69, 6.42], [12.32, 3.16], [15.67, 3.05], [18.92, 2.73]];
@@ -106,6 +106,8 @@ export class Player {
   hear(deed: Deed): void {
     if (deed === 'sip' || deed === 'pour') this.once('tea', TEA[deed][0], 0, 1, 0.25, 0);
     else if (deed === 'bell') this.once('bell', BELL, REACHED, 1, 0.2, 0.01);
+    // A single leaf is turned more quietly than a book is opened.
+    else if (deed === 'turn') this.once('pages', any(PAGES.open), 0, 0.6);
     else this.once('pages', any(PAGES[deed]));
   }
 

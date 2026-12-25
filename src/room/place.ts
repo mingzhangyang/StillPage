@@ -28,7 +28,7 @@ export interface Thing {
   /** What it does by itself when it is used, and what is heard of that. */
   use?: () => Sound | null;
 }
-export type Sound = 'take' | 'put' | 'open' | 'sip' | 'pour' | 'bell';
+export type Sound = 'take' | 'put' | 'open' | 'turn' | 'sip' | 'pour' | 'bell';
 
 /** A wave that breaks: how many seconds from now, how big (about 1), and how far to the right (-1 to 1). */
 export interface Breaker { after: number; size: number; side: number }

@@ -5,9 +5,10 @@ import type { Book } from './library';
 import { heard, setUpMood } from './mood';
 import { compose, copyWhole, draw, flow, lay, leaf, legible, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
-import { lastPage, quote, read } from './places';
+import { gather, lastPage, onward, quote, read, type Spot } from './places';
 import type { Host, Letter, Room } from './room';
 import { Player } from './sound';
+import { after, fit, isFirst, turn } from './turn';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -33,20 +34,23 @@ const wanted = asked.get('p');
 /** One book per local calendar day. */
 const desk = new Desk(storage('localStorage'), dayOf(new Date()), wanted && (FORMER[wanted] ?? wanted));
 
-/** The page to open, when it is not to be just any: `<id> <page>`. */
+/** The page to open, when it is not to be just any: its number, or the very place where one was, and what was printed there. */
+interface Bidden { id: string; page: number; from?: Spot; scale?: number }
 const LAST = 'stillpage-page';
 /** Have the same page again when this tab is loaded anew. */
 function remember(): void {
   try {
-    if (open.page) sessionStorage.setItem(LAST, `${desk.ids[0]} ${open.page}`);
+    const { id, page, from, scale, spots } = open;
+    if (spots.length) sessionStorage.setItem(LAST, JSON.stringify({ id, page, from, scale } satisfies Bidden));
   } catch { /* then it is another page */ }
 }
-let bidden = asked.has('page') ? `${desk.ids[0]} ${asked.get('page')}` : '';
+let bidden: Bidden | null = asked.has('page') ? { id: desk.ids[0], page: Number(asked.get('page')) } : null;
 try {
   // The browser may take the room away from a tab that stays in the background: after that, the same page again.
   const tab = storage('sessionStorage');
-  bidden = tab?.getItem(LAST) ?? bidden;
+  const last = tab?.getItem(LAST);
   tab?.removeItem(LAST);
+  if (last) bidden = JSON.parse(last) as Bidden;
 } catch { /* then it is another page */ }
 
 /** Books that lie open somewhere. Every time this page is loaded, that is somewhere else. */
@@ -55,16 +59,18 @@ async function ready(id: string): Promise<void> {
   if (places.has(id) || id === NOTEBOOK.id || desk.own(id)) return;
   const book = desk.book(id);
   const last = lastPage(book);
-  const [which, number] = bidden.split(' ');
-  const page = which === id && Number(number) > 0 ? Math.min(2 * Math.floor(Number(number) / 2) || 2, last) : 2 * Math.ceil(Math.random() * (last / 2)) || 2;
+  const { page: number = 0, from, scale } = bidden?.id === id ? bidden : {};
+  const page = number > 0 ? Math.min(2 * Math.floor(number / 2) || 2, last) : 2 * Math.ceil(Math.random() * (last / 2)) || 2;
   try {
-    places.set(id, { ...book, ...await read(book, page) });
+    places.set(id, from ? { ...book, ...onward(book, await gather(book, from), from), page: number, scale } : { ...book, ...await read(book, page), ...(number > 0 && { scale: 0 }) });
   } catch (error) {
     console.warn('No text:', error);
   }
 }
+/** What stands before and after may as well arrive while the reader reads. */
+const lookAhead = ({ id, from, spots }: Passage) => { if (spots.length) void gather(desk.book(id), from, true).catch(() => {}); };
 function passage(id: string): Passage {
-  const nowhere = { chapter: '', page: 0, lines: [], continued: false };
+  const nowhere = { chapter: '', page: 0, lines: [], continued: false, from: { part: 0, at: 0 }, spots: [] };
   if (id === NOTEBOOK.id) {
     // Somewhere else each time it is opened, unless a certain book was asked for.
     const at = desk.mine.findIndex((b) => b.id === desk.leaf);
@@ -90,10 +96,33 @@ const measure: Measure = (font, words) => {
 let open: Passage;
 let scale = 1;
 let spread: Spread;
+/** The corners of the pages, by which a leaf is turned. */
+const corners = { back: byId<HTMLButtonElement>('page-back'), on: byId<HTMLButtonElement>('page-on') };
 const set = () => {
+  fit(open, scale);
   spread = compose(open, measure, scale);
   lay(text, spread);
+  const { activeElement } = document;
+  corners.back.hidden = !open.spots.length || isFirst(open);
+  corners.on.hidden = !after(open, spread);
+  // Whoever turned the last leaf with a key goes on from the other corner.
+  if (activeElement === corners.on && corners.on.hidden) corners.back.focus({ preventScroll: true });
+  if (activeElement === corners.back && corners.back.hidden) corners.on.focus({ preventScroll: true });
 };
+/** Find the pages after these, or before them: null if there are none, or else what to do for them to lie open. */
+async function leafOver(by: 1 | -1): Promise<(() => void) | null> {
+  const here = open;
+  if (!here.spots.length) return null;
+  const next = turn(by, here, await gather(desk.book(here.id), here.from, true), measure, scale);
+  return next && (() => {
+    // A book somebody has read on in is there again until the day is over.
+    if (!desk.arranged) desk.save();
+    places.set(here.id, next);
+    open = next;
+    set();
+    lookAhead(open);
+  });
+}
 /** Small screens show the book smaller, so its type is set larger. */
 const scaleFor = (unit: number) => Math.round(Math.min(Math.max(16 / (SIZE * unit), 1), 1.7) * 20) / 20;
 
@@ -166,6 +195,7 @@ const host: Host = {
   canvas: byId<HTMLCanvasElement>('room'),
   print,
   spread: SPREAD,
+  corners: { all: byId('corners'), ...corners },
   look: byId<HTMLButtonElement>('look'),
   mine: byId<HTMLButtonElement>('mine'),
   shelf: byId('shelf'),
@@ -198,11 +228,13 @@ const host: Host = {
     return gone;
   },
   ready,
+  leafOver,
   open(id, unit) {
     open = passage(id);
     scale = scaleFor(unit);
     named(open);
     set();
+    lookAhead(open);
   },
   reset(unit) {
     if (scaleFor(unit) === scale) return false;
@@ -371,6 +403,6 @@ whenVisible()
       const { hour } = light();
       if (ambience.on && night !== (hour > 18.2 || hour < 5.9)) void sound();
     });
-    room.say(tr('拖动环顾四周 · 滚轮抬头低头', 'Drag to look around · Scroll to look up and down'), 5000);
+    room.say(tr('拖动环顾四周 · 滚轮抬头低头 · 点书角翻页', 'Drag to look around · Scroll to look up and down · Click a corner to turn the page'), 7000);
   })
   .catch(flatten);

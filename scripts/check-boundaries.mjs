@@ -4,12 +4,12 @@ import ts from 'typescript';
 
 const allowed = {
   // The reading room: src/main.ts brings the books, their pages and the 3D scene together.
-  main: ['ambience', 'desk', 'i18n', 'library', 'mood', 'page', 'panel', 'places', 'room', 'shore', 'sound', 'summit', 'woods'],
+  main: ['ambience', 'desk', 'i18n', 'library', 'mood', 'page', 'panel', 'places', 'room', 'shore', 'sound', 'summit', 'turn', 'woods'],
   ambience: [], mood: ['ambience', 'i18n'], sound: ['ambience'],
   // The language of the interface; whoever puts words before the reader may ask it.
   i18n: [],
   notebooks: [], library: [], lengths: [], places: ['lengths', 'library'], desk: ['i18n', 'library', 'notebooks'],
-  page: ['library', 'notebooks', 'places'], panel: ['desk', 'i18n', 'notebooks'], room: ['i18n', 'room'],
+  page: ['library', 'notebooks', 'places'], turn: ['page', 'places'], panel: ['desk', 'i18n', 'notebooks'], room: ['i18n', 'room'],
   shore: ['i18n', 'shore', 'room'],
   woods: ['i18n', 'woods', 'room'],
   summit: ['i18n', 'summit', 'room'],

@@ -1,11 +1,12 @@
 import type { Notebook } from './notebooks';
 import type { Book } from './library';
-import type { Place } from './places';
+import type { Mark, Place } from './places';
 
 /*
  * Sets one open spread. The same layout is drawn on the pages of the 3D book and laid
  * over them as real text, so what can be seen is what can be selected and read aloud.
- * Whatever does not fit is cut at a whole line, the way any spread stops mid-chapter.
+ * Whatever does not fit is cut at a whole line, the way any spread stops mid-chapter, and
+ * the spread tells where, so that the next one can go on from there.
  */
 
 /** Size of the open spread in its own units; `.print` in style.css has the same number of pixels. */
@@ -18,7 +19,13 @@ const FOOT = 1104;
 export const SIZE = 30;
 
 /** What lies open: a place in a book, or in the reader's notebook, where book after book was copied from. */
-export type Passage = Pick<Book, 'lang' | 'book' | 'author'> & Place & { leaves?: Notebook[] };
+export type Passage = Pick<Book, 'id' | 'lang' | 'book' | 'author'> & Place & {
+  leaves?: Notebook[];
+  /** The size of type for which the book was divided into these pages, 0 if only their number is settled; and the ones before and after them if they are known. */
+  scale?: number;
+  prev?: Passage;
+  next?: Passage;
+};
 
 const INK = '#0f0a06';
 const LATIN = 'Georgia, "Times New Roman", "Liberation Serif", serif';
@@ -61,6 +68,10 @@ export interface Spread {
   heads: { text: string; x: number; end: boolean; spaced: boolean; size: number }[];
   /** Distance of the lines on ruled paper. */
   ruled?: number;
+  /** The first character there was no room for. */
+  end?: Mark;
+  /** Where a line begins that might as well be the first of a spread. */
+  starts: Mark[];
 }
 
 const fontOf = (l: Pick<Line, 'size' | 'face' | 'weight'>, italic = false) =>
@@ -77,9 +88,11 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   const face = zh ? HAN : LATIN;
   const body: Ink = { face, size: at(SIZE), step: at(zh ? 50 : 47) };
   const blocks: Block[] = [];
+  const starts: Mark[] = [];
   let page: 0 | 1 = 0;
   let y = TOP;
   let full = false;
+  let cut = 0; // the first character of a text that did not find room
 
   /** Room for one more line; answers with where it goes. */
   const place = (step: number): { page: 0 | 1; y: number } | null => {
@@ -111,12 +124,15 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
     if (block.lines.length) blocks.push(block);
   };
 
-  /** One character per square; marks may hang in the margin, and two in a row share a square. */
-  const han = (text: string, indent: number, ink: Ink = body, block: Block = { tag: 'p', lines: [] }) => {
+  /** One character per square; marks may hang in the margin, and two in a row share a square. `most`: what comes after so many characters belongs elsewhere. */
+  const han = (text: string, indent: number, ink: Ink = body, block: Block = { tag: 'p', lines: [] }, most = Infinity, begun = (_at: number) => {}) => {
     const em = ink.size;
     const look = { size: em, face: ink.face, weight: ink.weight ?? 400, colour: ink.colour ?? INK };
     // Latin words and numbers inside Chinese text keep together and keep their own width; so do double dashes.
-    const parts = (text.match(/[!-~À-ɏ]{1,18}|\s+|——|……|./gu) ?? []).map((c) => (/^\s/.test(c) ? ' ' : c));
+    const found = [...text.matchAll(/[!-~À-ɏ]{1,18}|\s+|——|……|./gu)];
+    const parts = found.map(([c]) => (/^\s/.test(c) ? ' ' : c));
+    const beyond = found.findIndex((m) => m.index >= most);
+    const last = beyond < 0 ? parts.length : beyond;
     const wide = parts.map((c, i) => {
       if (/^[ -~À-ɏ]/.test(c)) return measure(fontOf(look), c) / em;
       const next = parts[i + 1];
@@ -126,22 +142,24 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
     });
     const inset = ink.inset ?? 0;
     const room = Math.floor((WIDE - inset) / em);
-    for (let i = 0, first = true; i < parts.length && !full; first = false) {
+    for (let i = 0, first = true; i < last && !full; first = false) {
       let x = first ? indent : 0;
       const row: [string, number, number][] = [];
       if (parts[i] === ' ') i++;
-      while (i < parts.length && (x + wide[i] <= room + 0.01 || !row.length)) { row.push([parts[i], x, wide[i]]); x += wide[i]; i++; }
-      while (i < parts.length && CLOSE.includes(parts[i]) && x < room + 1.6) { row.push([parts[i], x, wide[i]]); x += wide[i]; i++; }
-      if (i < parts.length) while (row.length > 1 && OPEN.includes(row[row.length - 1][0])) { row.pop(); i--; }
+      const from = i;
+      while (i < last && (x + wide[i] <= room + 0.01 || !row.length)) { row.push([parts[i], x, wide[i]]); x += wide[i]; i++; }
+      while (i < last && CLOSE.includes(parts[i]) && x < room + 1.6) { row.push([parts[i], x, wide[i]]); x += wide[i]; i++; }
+      if (i < last) while (row.length > 1 && OPEN.includes(row[row.length - 1][0])) { row.pop(); i--; }
       if (!row.length) break;
       const spot = place(ink.step);
-      if (!spot) break;
+      if (!spot) { cut = found[from].index; break; }
+      begun(found[from].index);
       const start = LEFT[spot.page] + inset + (WIDE - inset - room * em) / 2;
-      const [last] = row.slice(-1);
+      const [end] = row.slice(-1);
       block.lines.push({
         ...spot, ...look,
         runs: row.map(([c, k, w]) => ({ text: c, x: start + k * em, width: w * em })),
-        ...(ink.under ? { under: [start + row[0][1] * em, start + (last[1] + last[2] - 0.2) * em] as [number, number] } : {}),
+        ...(ink.under ? { under: [start + row[0][1] * em, start + (end[1] + end[2] - 0.2) * em] as [number, number] } : {}),
       });
     }
     if (block.lines.length && !blocks.includes(block)) blocks.push(block);
@@ -149,13 +167,14 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   };
 
   /** `verse`: a line of a poem, which is not spread out and hangs in if it has to go on below. */
-  const latin = (text: string, indent: number, ink: Ink = body, verse = false) => {
+  const latin = (text: string, indent: number, ink: Ink = body, verse = false, most = Infinity, begun = (_at: number) => {}) => {
     const block: Block = { tag: 'p', lines: [] };
     const look = { size: ink.size, face: ink.face, weight: 400, colour: ink.colour ?? INK };
     const inset = ink.inset ?? 0;
     const wide = WIDE - inset;
     let italic = false;
-    const words = text.split(/ +/).map((raw) => {
+    const found = [...text.matchAll(/[^ ]+/g)];
+    const words = found.map(([raw]) => {
       // A word may carry the start or the end of an italic run, or both.
       const parts: { text: string; italic: boolean; width: number }[] = [];
       raw.split('_').forEach((bit, i) => {
@@ -165,15 +184,17 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
       return { parts, width: parts.reduce((s, q) => s + q.width, 0) };
     });
     const gap = measure(fontOf(look), ' ');
-    for (let i = 0, first = true; i < words.length && !full; first = false) {
+    for (let i = 0, first = true; i < words.length && found[i].index < most && !full; first = false) {
       const start = first ? indent : verse ? indent * 2 : 0;
       let x = start;
       let n = i;
-      while (n < words.length && (n === i || x + words[n].width <= wide)) { x += words[n].width + gap; n++; }
+      const fits = () => n === i || x + words[n].width <= wide;
+      while (n < words.length && found[n].index < most && fits()) { x += words[n].width + gap; n++; }
       const row = words.slice(i, n);
-      const slack = !verse && n < words.length && row.length > 1 ? (wide - (x - gap)) / (row.length - 1) : 0;
+      const slack = !verse && n < words.length && !fits() && row.length > 1 ? (wide - (x - gap)) / (row.length - 1) : 0;
       const spot = place(ink.step);
-      if (!spot) break;
+      if (!spot) { cut = found[i].index; break; }
+      begun(found[i].index);
       const runs: Run[] = [];
       const from = LEFT[spot.page] + inset + start;
       let k = from;
@@ -192,9 +213,25 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   };
 
   const versesOf = (line = '') => (line.startsWith('> ') ? line.slice(2).split('|') : null);
-  /** Verses in a column, in the middle of the page; every stanza of a poem in the same one. */
-  const stanza = (i: number) => {
+  /** Verses in a column, in the middle of the page; every stanza of a poem in the same one. `most`: as above. */
+  const stanza = (i: number, most: number, begun: (at: number) => void) => {
     const verses = versesOf(p.lines[i])!;
+    let into = 2; // where in the line the verse begins
+    /** A verse is not cut in two: if only its beginning finds room, it waits for the next spread. */
+    const verse = (v: string, set: () => Block) => {
+      if (full || into >= most) return;
+      const placed = blocks.length;
+      const above = blocks.at(-1)?.lines.length ?? 0;
+      const own = set();
+      if (!full) begun(into);
+      else {
+        if (blocks.length > placed) {
+          if (placed) { blocks.pop(); cut = 0; }
+        } else if (own === blocks.at(-1)) { own.lines.length = above; cut = 0; }
+        cut += into;
+      }
+      into += v.length;
+    };
     if (zh) {
       let from = i;
       let to = i;
@@ -202,20 +239,26 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
       while (versesOf(p.lines[to + 1])) to++;
       const longest = Math.max(...p.lines.slice(from, to + 1).flatMap((l) => halves(versesOf(l)!)).map((v) => [...v.replace(/[，。？！；]$/, '')].length));
       const block: Block = { tag: 'p', lines: [] };
-      for (const v of halves(verses)) han(v, Math.max(0, Math.floor((Math.floor(WIDE / body.size) - longest) / 2)), body, block);
+      const short = halves(verses) === verses;
+      for (const v of verses) {
+        for (const half of short ? [v] : halvesOf(v)) verse(half, () => han(half, Math.max(0, Math.floor((Math.floor(WIDE / body.size) - longest) / 2)), body, block));
+        into++;
+      }
     } else {
       let italic = false;
       for (const v of verses) {
         const words: string = (italic ? '_' : '') + v;
         italic = words.split('_').length % 2 === 0;
-        latin(italic ? `${words}_` : words, at(62), body, true);
+        verse(v, () => latin(italic ? `${words}_` : words, at(62), body, true));
+        into++;
       }
     }
     y += at(24);
   };
   /** Where a couplet is wider than the page, each half has a line. */
+  const halvesOf = (v: string) => v.match(/[^，；]+[，；]?/g) ?? [];
   const halves = (verses: string[]) =>
-    zh && verses.some((v) => v.length > WIDE / body.size + 1) ? verses.flatMap((v) => v.match(/[^，；]+[，；]?/g) ?? []) : verses;
+    zh && verses.some((v) => v.length > WIDE / body.size + 1) ? verses.flatMap(halvesOf) : verses;
 
   /** Height of a poem from its title on; 0 if other text follows. */
   const poem = (i: number) => {
@@ -263,13 +306,18 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
         if (m.note) pen(m.date ? `${m.note}　${m.date}` : m.note, { colour: BLUE, inset: at(62) }, { hand: true });
       });
     }
-    return { lang: p.lang, blocks, heads: [], ruled: step };
+    return { lang: p.lang, blocks, heads: [], ruled: step, starts };
   }
 
+  let end: Mark | undefined;
   p.lines.forEach((line, i) => {
-    if (full) return;
+    if (full || (p.stop && (i > p.stop.line || (i === p.stop.line && !p.stop.at)))) return;
     const [, mark, words] = /^(##?|@|>) (.*)$/.exec(line) ?? [];
     const after = p.lines[i - 1]?.startsWith('#') || p.lines[i - 1]?.startsWith('@ ');
+    const most = i === p.stop?.line ? p.stop.at : Infinity;
+    // What follows a heading stays with it.
+    const begun = (at: number) => { if (at > (mark === '>' ? 2 : 0)) starts.push({ line: i, at }); else if (!after) starts.push({ line: i, at: 0 }); };
+    cut = 0;
     if (mark === '#') {
       y += i ? (y > TOP ? at(34) : 0) : 46;
       const height = at(i ? 76 : 92);
@@ -280,9 +328,11 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
     } else if (mark === '@') centred(words, at(23), at(54), 'p', body.step, PALE);
     else if (mark) {
       if (y > TOP && !after && !p.lines[i - 1]?.startsWith('> ')) y += at(10);
-      stanza(i);
-    } else if (zh) han(line, i || !p.continued ? 2 : 0);
-    else latin(line, after || (!i && p.continued) ? 0 : at(38));
+      stanza(i, most, begun);
+    } else if (zh) han(line, i || !p.continued ? 2 : 0, body, undefined, most, begun);
+    else latin(line, after || (!i && p.continued) ? 0 : at(38), body, false, most, begun);
+    if (full) end = { line: i, at: mark === '>' && cut <= 2 ? 0 : cut };
+    else if (mark?.startsWith('#') && !after) begun(0);
   });
 
   const heads: Spread['heads'] = [];
@@ -299,8 +349,8 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   head(p.book, LEFT[0] + 70, false);
   head(p.chapter, LEFT[1] + WIDE - 70, true);
   const size = zh ? 21 : 19;
-  if (p.page) heads.push({ text: String(p.page), x: LEFT[0], end: false, spaced: false, size }, { text: String(p.page + 1), x: LEFT[1] + WIDE, end: true, spaced: false, size });
-  return { lang: p.lang, blocks, heads };
+  if (p.page > 0) heads.push({ text: String(p.page), x: LEFT[0], end: false, spaced: false, size }, { text: String(p.page + 1), x: LEFT[1] + WIDE, end: true, spaced: false, size });
+  return { lang: p.lang, blocks, heads, starts, ...(end && { end }) };
 }
 
 /** All that can be read on a spread, without spaces. */
