@@ -58,6 +58,8 @@ test('the website can be served by Cloudflare as it is, under the same policy as
   const config = JSON.parse((await readFile('wrangler.jsonc', 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
   assert.equal(config.main, undefined);
   assert.deepEqual(config.routes, [{ pattern: 'page.orangely.xyz', custom_domain: true }]);
+  // Without it, `wrangler preview` fails for every branch but main.
+  assert.deepEqual(config.previews, {});
   assert.equal(config.assets.directory, './dist/app');
   assert.equal(config.assets.not_found_handling, 'none');
   await access(`${config.assets.directory}/index.html`);
