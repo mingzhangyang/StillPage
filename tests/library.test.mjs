@@ -102,7 +102,7 @@ test('every book is there in full, and says where it comes from', async () => {
       const where = `${b.id}.${i}`;
       assert.ok(Buffer.byteLength(text) < 80_000, `${where} is slow to load`);
       assert.match(text, i ? /^#~? \S/ : /^# \S/, where);
-      assert.ok(text.endsWith('\n') && !/\n\n|\r|\ufffd|<|\{\{|\[\[/.test(text), where);
+      assert.ok(text.endsWith('\n') && !/\n\n|\r|\ufffd|<|\{\{|\[\[|\/\*|\*\//.test(text), where);
       for (const line of text.trimEnd().split('\n')) {
         assert.match(line, /^(#~? |## |@ |> )?[^\s#@>~]/, where);
         assert.equal(line.split('_').length % 2, 1, `${where}: italics never end: ${line.slice(0, 80)}`);

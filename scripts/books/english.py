@@ -64,6 +64,8 @@ def chapters(text, start, end, heading, name, loose=False):
 
 def pride(t):
     t = t.replace('Chapter I.]', ']\n\nCHAPTER I.\n\n').replace('Chapter XLVI.', 'CHAPTER XLVI.')
+    # The first lines of letters still have marks around them that told the typesetter where to put them.
+    t = re.sub(r'/\*(?: (?:NIND|RIGHT))? (.*?) \*/', r'\1', t)
     return chapters(t, r'^CHAPTER I\.$', r'^ *THE\s+END', rf'^CHAPTER ({ROMAN})\.?$', lambda m: f'Chapter {m[1]}')
 
 
