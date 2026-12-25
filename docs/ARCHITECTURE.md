@@ -30,13 +30,15 @@
 >
 > 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/`、`shore/`、`woods/` 与 `summit/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走，`woods/` 中测日月、树的位置和行走，`summit/` 中测日月、时段的连续、行走，以及不会走出崖沿。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
+> 网站和扩展是同一份页面的两次构建。网站发布在 Cloudflare Workers 上，只有静态文件，没有 Worker 代码：`wrangler.jsonc` 指向 `dist/app`，响应头由 `vite.config.ts` 写进 `dist/app/_headers`，内容安全策略取自 `extension/manifest.json`，两边始终一致。`_headers` 不能放进 `public/`，Chrome 不接受名字以下划线开头的文件。
+>
 > **更新（2026-12-22）：** 产品本身现由 Vite 构建（`src/main.ts`、`src/room/`，输出到 `dist/app`，使用 Three.js）。本文描述的是设计实验台：用 `npm run dev:atelier` 运行，由 `tsconfig.atelier.json` 编译，输出到 `dist/web`。Chrome 扩展已改为打包图书馆本身（`npm run build:extension`，输出到 `dist/extension`），下文关于实验台扩展入口的内容不再适用。依赖边界检查覆盖两者。阅读锚点、分页等阅读器计划已不在范围内，见 [DESIGN.md](DESIGN.md) 顶部。
 
 状态：Pre-R1。先搭牢边界，再实现功能。与 DESIGN.md 一致，首发不需要后端、运行时 AI 或完整 3D。此阶段实际提供可运行的视觉实验台和可验证的依赖边界，不创建空壳分页器、假数据库或伪完成的功能。
 
 ## 1. 技术决策
 
-采用严格 TypeScript + 原生 ES Modules + DOM/CSS，Node 22（.nvmrc 精确到已验证的 22.16.0），TypeScript 5.8.3 精确锁定。初始只有一个开发依赖，没有运行时依赖、UI 框架或 bundler。DESIGN.md 提议 Vite，但目前无复杂资源图/热更新需求，先由 tsc 和小型 Node 构建脚本产出两份静态包；后续有明确需求可引入 Vite，不改变模块契约。Node 内置 test runner 足够覆盖基础逻辑，之后再按真实需求增加浏览器测试依赖。
+采用严格 TypeScript + 原生 ES Modules + DOM/CSS，Node 22（.nvmrc 精确到已验证的 22.24.0；发布网站用的 wrangler 要求 22.19 以上），TypeScript 5.8.3 精确锁定。初始只有一个开发依赖，没有运行时依赖、UI 框架或 bundler。DESIGN.md 提议 Vite，但目前无复杂资源图/热更新需求，先由 tsc 和小型 Node 构建脚本产出两份静态包；后续有明确需求可引入 Vite，不改变模块契约。Node 内置 test runner 足够覆盖基础逻辑，之后再按真实需求增加浏览器测试依赖。
 
 ## 2. 文件布局
 
