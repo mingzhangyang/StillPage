@@ -303,6 +303,9 @@ export function compose(p: Passage, measure: Measure, scale = 1): Spread {
   return { lang: p.lang, blocks, heads };
 }
 
+/** All that can be read on a spread, without spaces. */
+export const legible = ({ blocks }: Spread) => blocks.flatMap((b) => b.lines).flatMap((l) => l.runs).map((r) => r.text).join('').replace(/\s/g, '');
+
 /** Width of a text in Chinese characters, more or less. */
 const squares = (text: string) => [...text].reduce((sum, c) => sum + (/[ -~À-ɏ]/.test(c) ? 0.55 : 1), 0);
 const shorten = (text: string, most: number) => {

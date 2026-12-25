@@ -39,8 +39,8 @@ export interface Host {
   heard: (what: Sound) => void;
   /** Waves are about to break. */
   waves: (all: Breaker[]) => void;
-  /** What a message in a bottle says: some lines out of one of the books. */
-  letter: () => Promise<Letter | null>;
+  /** What a message in a bottle says: some lines out of one of the books. `unit`: as for `open`, once that book lies there. */
+  letter: (unit: (id: string) => number) => Promise<Letter | null>;
   /** Have that book opened just there. */
   follow: (letter: Letter) => void;
 
@@ -133,7 +133,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     return n >= 0 ? sizeOf(n, host.books[n].lang) : notebookSize();
   })();
   const sheet = () => sheetOf(stage?.picks.opened?.size ?? size);
-  const unit = () => (innerHeight / walker.readingHeight) * (sheet().width / host.spread.width);
+  const unit = (on = sheet()) => (innerHeight / walker.readingHeight) * (on.width / host.spread.width);
   const sharpness = () => THREE.MathUtils.clamp(unit() * Math.min(devicePixelRatio, 2) * 1.25, 1, 2);
   const layText = () => {
     // Only words that lie still under the eyes can be selected; screen readers always find them.
@@ -588,7 +588,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     walker.face(new THREE.Vector3(0, -1.1, 0).applyMatrix4(it.at));
     hint.classList.remove('on');
     wake();
-    const [found] = await Promise.all([host.letter(), wait(calm.matches ? 0 : 500)]);
+    const [found] = await Promise.all([host.letter((id) => unit(sheetOf(byId(id).size))), wait(calm.matches ? 0 : 500)]);
     busy = false;
     if (!found) { say('瓶子里的纸已经看不清了'); return; }
     host.heard('open');

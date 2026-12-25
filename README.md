@@ -108,9 +108,9 @@ Raise your head at the desk and choose “放入我的书”. Paste, choose or d
 | Saved answers of the WeRead agent gateway: highlights, thoughts, notebooks, shelf / 微信读书 Agent 接口返回并保存下来的划线、想法、笔记本、书架 | `.json` |
 | A plain list of titles / 只有书名的清单 | `《书名》 作者` |
 
-Up to 40 books stand on their own shelf, in the first bookcase on the right. An export holds no text of the books, so these do not open. What you marked is copied into a notebook that lies on the desk beside the other books: highlights in black, your thoughts in blue, under the title and the chapter they belong to. Every time it is opened it is at another place; take one of your books from the shelf to open it at that book. Everything stays in this browser: nothing is uploaded, and StillPage itself never contacts WeRead. Taking your books away again deletes what was kept.
+Up to 40 books stand on their own shelf, in the first bookcase on the right. If there are more, those with highlights go first, and none that is there with highlights makes room for a new one. An export holds no text of the books, so these do not open. What you marked is copied into a notebook that lies on the desk beside the other books: highlights in black, your thoughts in blue, under the title and the chapter they belong to. Every time it is opened it is at another place; take one of your books from the shelf to open it at that book. Everything stays in this browser: nothing is uploaded, and StillPage itself never contacts WeRead. Taking your books away again deletes what was kept.
 
-最多 40 本，放在右手边第一排书架的“我的书”。导出的数据里没有原文，所以这些书本身不能翻开；划线和想法抄在桌上的一本笔记本里，不占其他书的位置：上方是书名和章节，划线用黑墨，想法用蓝墨。每次翻开落在不同的地方；从书架取下自己的一本书，可以让笔记本翻到这本。内容只保存在当前浏览器，不会上传，StillPage 也不会连接微信读书。移走书时，保存的划线和想法会一并删除。
+最多 40 本，放在右手边第一排书架的“我的书”。放不下时，有划线的书优先；架上已有划线的书不会被新书挤掉。导出的数据里没有原文，所以这些书本身不能翻开；划线和想法抄在桌上的一本笔记本里，不占其他书的位置：上方是书名和章节，划线用黑墨，想法用蓝墨。每次翻开落在不同的地方；从书架取下自己的一本书，可以让笔记本翻到这本。内容只保存在当前浏览器，不会上传，StillPage 也不会连接微信读书。移走书时，保存的划线和想法会一并删除。
 
 ## Content / 内容
 

@@ -370,12 +370,25 @@ export function readNotes(sources: Source[]): { books: Notebook[]; lost: string[
   return { books, lost };
 }
 
+const key = (b: Notebook) => `${squeeze(b.book)}|${squeeze(b.author)}`;
+
 /** One set of books: what comes in again replaces what was there. */
 export function merge(old: Notebook[], more: Notebook[]): Notebook[] {
-  const key = (b: Notebook) => `${squeeze(b.book)}|${squeeze(b.author)}`;
   const had = new Map(old.map((b) => [key(b), b]));
   const fresh = new Map(more.map((b) => [key(b), b.marks.length ? b : (had.get(key(b)) ?? b)]));
   return [...fresh.values(), ...old.filter((b) => !fresh.has(key(b)))];
+}
+
+/**
+ * As many of the books as there is room for, in the same order. Those of the `old` ones with
+ * something marked in them always stay, for that may be nowhere else; then come others with
+ * marks, and last bare titles.
+ */
+export function fit(all: Notebook[], old: Notebook[], room: number): Notebook[] {
+  const had = new Set(old.filter((b) => b.marks.length).map(key));
+  const worth = (b: Notebook) => (!b.marks.length ? 0 : had.has(key(b)) ? 2 : 1);
+  const chosen = new Set([...all].sort((a, b) => worth(b) - worth(a)).slice(0, room));
+  return all.filter((b) => chosen.has(b));
 }
 
 /** A file as text. Windows still makes files in GB encodings. */

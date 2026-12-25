@@ -313,6 +313,33 @@ test('books of one’s own are kept in this browser until they are taken away', 
   assert.ok(!last.ids.includes('notebook'));
 });
 
+test('on a full shelf nothing the reader marked makes room for something else', () => {
+  const { Desk, SHELF } = desk;
+  const store = storage();
+  const titles = (n, from = 0) => Array.from({ length: n }, (_, i) => ({ book: `只有书名${i + from}`, author: '', marks: [] }));
+  const marked = () => new Desk(store, 5).mine.filter(b => b.marks.length).map(b => b.book).sort();
+  const names = n => mine(n).map(b => b.book).sort();
+  new Desk(store, 5).shelve(mine(3), null);
+  // A long list of titles comes after the highlights, one of the books in it far down.
+  const list = [...titles(SHELF + 5), { ...mine(1)[0], marks: [] }];
+  assert.deepEqual(new Desk(store, 5).shelve(list, null), { left: 8, saved: true });
+  assert.deepEqual(marked(), names(3));
+  const { mine: shelf, ids } = new Desk(store, 5);
+  assert.equal(shelf.length, SHELF);
+  assert.equal(shelf[0].book, '只有书名0');
+  assert.ok(ids.includes('notebook'));
+  // New highlights come before titles; and before highlights that are there already, never.
+  assert.deepEqual(new Desk(store, 5).shelve(mine(SHELF), null), { left: SHELF - 3, saved: true });
+  assert.deepEqual(marked(), names(SHELF));
+  const late = { ...mine(1)[0], book: '迟来的书' };
+  assert.deepEqual(new Desk(store, 5).shelve([late], null), { left: 1, saved: true });
+  assert.deepEqual(marked(), names(SHELF));
+  // Brought in anew, a book takes its own place.
+  const again = { ...mine(1)[0], marks: [{ chapter: '', text: '新的划线', note: '', date: '' }] };
+  assert.deepEqual(new Desk(store, 5).shelve([again], null), { left: 0, saved: true });
+  assert.equal(new Desk(store, 5).mine.find(b => b.book === again.book).marks[0].text, '新的划线');
+});
+
 test('the notebook lies beside the books as long as something is in it', () => {
   const { Desk, ownId, ROOM } = desk;
   const store = storage();
@@ -491,27 +518,30 @@ test('every sound is there, no longer than it says', async () => {
 
 /* ---------- The beach ---------- */
 
-test('a letter in a bottle is a few whole sentences, or verses, of the book it is from', () => {
+test('a letter in a bottle is a few whole sentences, or verses, that can be seen where its book then lies open', () => {
   const bare = s => s.replace(/[_|\s]|^> |^#+~? |^@ /gm, '');
-  for (const book of library) {
+  // The smaller the screen, the larger the type, and the less there is on two pages.
+  for (const scale of [1, 1.2, 1.45, 1.7]) for (const book of library) {
     const all = texts[book.id].map(bare);
     let found = 0;
     for (let i = 1; i <= 24; i++) {
-      const page = 2 * Math.ceil((i / 24) * (places.lastPage(book) / 2));
-      const { part, at } = places.find(book, page);
-      const here = places.begin(texts[book.id][part], at, book.lang);
+      const n = 2 * Math.ceil((i / 24) * (places.lastPage(book) / 2));
+      const here = lie(book, n);
+      const { part } = places.find(book, n);
+      const spread = page.compose(here, measure, scale);
       for (const luck of [0, 0.4, 0.999]) {
-        const words = places.quote(here, book.lang, luck);
+        const words = places.quote(here, book.lang, luck, page.legible(spread));
         if (words === null) continue;
         found++;
-        const where = `${book.id}, ${page}: ${words}`;
+        const where = `${book.id}, ${n} ×${scale}: ${words}`;
         assert.ok(words.length >= 10 && words.length <= (book.lang === 'en' ? 190 : 56), where);
         assert.ok(!/[_|#@]|^> /.test(words), where);
         for (const [a, b] of ['“”', '「」', '（）', '()']) assert.equal(words.split(a).length, words.split(b).length, where);
         assert.ok(all[part].includes(bare(words)), where);
+        assert.ok(bare(wordsOf(spread)).includes(bare(words)), `not on the open pages: ${where}`);
       }
     }
-    assert.ok(found > 24, `${book.id} has only ${found}`);
+    assert.ok(found > 24, `${book.id} ×${scale} has only ${found}`);
   }
 });
 
