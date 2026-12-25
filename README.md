@@ -25,9 +25,9 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 
 ## Website on Cloudflare / 发布到 Cloudflare
 
-The website is the same page, served as static files by a Cloudflare Worker without any code of its own; [`wrangler.jsonc`](wrangler.jsonc) says how. To publish it whenever `main` changes, open Workers & Pages in the Cloudflare dashboard, choose Create application, then GitHub and this repository, name it `stillpage` as in that file, or the build fails, and set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. To publish by hand, run `npx wrangler@4 login` once and then `npm run deploy`. What a reader brings in stays in their browser there too, apart from what the extension keeps.
+The website is the same page, served as static files by a Cloudflare Worker without any code of its own; [`wrangler.jsonc`](wrangler.jsonc) says how, and puts it at [page.orangely.xyz](https://page.orangely.xyz); publishing your own copy, change or remove `routes` there. To publish it whenever `main` changes, open Workers & Pages in the Cloudflare dashboard, choose Create application, then GitHub and this repository, name it `stillpage` as in that file, or the build fails, and set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. To publish by hand, run `npx wrangler@4 login` once and then `npm run deploy`. What a reader brings in stays in their browser there too, apart from what the extension keeps.
 
-网站就是同一个页面，由 Cloudflare Worker 作为静态文件提供，没有服务端代码，配置见 [`wrangler.jsonc`](wrangler.jsonc)。想在 `main` 更新时自动发布：在 Cloudflare 控制台打开 Workers & Pages，依次选 Create application、GitHub 和这个仓库，名称填 `stillpage`（要与配置文件一致，否则构建失败），构建命令填 `npm run build`，部署命令填 `npx wrangler deploy`。想手动发布：先运行一次 `npx wrangler@4 login`，之后运行 `npm run deploy`。放进网站的书同样只保存在浏览器里，与扩展里的互不相通。
+网站就是同一个页面，由 Cloudflare Worker 作为静态文件提供，没有服务端代码，配置见 [`wrangler.jsonc`](wrangler.jsonc)，网址是 [page.orangely.xyz](https://page.orangely.xyz)；发布自己的副本时，请改掉或删去其中的 `routes`。想在 `main` 更新时自动发布：在 Cloudflare 控制台打开 Workers & Pages，依次选 Create application、GitHub 和这个仓库，名称填 `stillpage`（要与配置文件一致，否则构建失败），构建命令填 `npm run build`，部署命令填 `npx wrangler deploy`。想手动发布：先运行一次 `npx wrangler@4 login`，之后运行 `npm run deploy`。放进网站的书同样只保存在浏览器里，与扩展里的互不相通。
 
 ## Moving about / 走动
 

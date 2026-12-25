@@ -57,6 +57,7 @@ test('from the page one gets to the sources of the texts and their licence', asy
 test('the website can be served by Cloudflare as it is, under the same policy as the extension', async () => {
   const config = JSON.parse((await readFile('wrangler.jsonc', 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
   assert.equal(config.main, undefined);
+  assert.deepEqual(config.routes, [{ pattern: 'page.orangely.xyz', custom_domain: true }]);
   assert.equal(config.assets.directory, './dist/app');
   assert.equal(config.assets.not_found_handling, 'none');
   await access(`${config.assets.directory}/index.html`);
