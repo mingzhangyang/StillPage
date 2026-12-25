@@ -1,14 +1,20 @@
 import { type Desk, ownId, SHELF } from './desk';
+import { type Lang, lang, tr } from './i18n';
 import { type Notebook, readFile, readNotes, type Source } from './notebooks';
 
 interface Room { readonly free: boolean; restock: (read: boolean) => Promise<void>; say: (text: string, ms?: number) => void; /** What the shelf for the reader's own books is called from here. */ readonly shelf: string }
 
-const PASTED = '粘贴的内容';
+const PASTED = tr('粘贴的内容', 'Pasted text');
 
-export const countOf = (marks: Notebook['marks']) => {
+/** One of something in English, or several: `3 books`. */
+const several = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+export const countOf = (marks: Notebook['marks'], into: Lang = lang) => {
   const lines = marks.filter((m) => m.text).length;
   const thoughts = marks.filter((m) => m.note).length;
-  return [lines || !thoughts ? (lines ? `${lines} 条划线` : '还没有划线') : '', thoughts ? `${thoughts} 条想法` : ''].filter(Boolean).join(' · ');
+  const zh = into === 'zh';
+  const marked = lines ? (zh ? `${lines} 条划线` : several(lines, 'highlight')) : (zh ? '还没有划线' : 'No highlights yet');
+  return [lines || !thoughts ? marked : '', thoughts ? (zh ? `${thoughts} 条想法` : several(thoughts, 'thought')) : ''].filter(Boolean).join(' · ');
 };
 
 /** The panel through which highlights from 微信读书 become books on the reader's own shelf. */
@@ -35,13 +41,15 @@ export function setUpPanel(panel: HTMLDialogElement, button: HTMLButtonElement, 
       row.append(name, count);
       return row;
     }));
+    const where = lost.map((n) => (n === PASTED ? tr(n, 'the pasted text') : `“${n}”`));
     verdict.textContent = lost.length
-      ? `没有在${lost.map((n) => (n === PASTED ? n : `“${n}”`)).join('、')}里找到书。请放入从微信读书复制的完整笔记，开头要带书名。`
+      ? tr(`没有在${where.join('、')}里找到书。请放入从微信读书复制的完整笔记，开头要带书名。`, `No book found in ${where.join(', ')}. Use the complete notes copied from WeRead, beginning with the title of the book.`)
       : '';
     shelve.disabled = !books.length;
-    shelve.textContent = books.length ? `把 ${books.length} 本书放上书架` : '放上书架';
+    const n = books.length;
+    shelve.textContent = n ? tr(`把 ${n} 本书放上书架`, `Shelve ${several(n, 'book')}`) : tr('放上书架', 'Shelve');
     clear.hidden = !desk.mine.length;
-    clear.textContent = '移走我的书';
+    clear.textContent = tr('移走我的书', 'Remove my books');
     clear.dataset.sure = '';
   };
   const add = async (list: Iterable<File>) => {
@@ -56,8 +64,8 @@ export function setUpPanel(panel: HTMLDialogElement, button: HTMLButtonElement, 
     picker.value = '';
     review();
     get('.lasting').textContent = desk.lasting
-      ? '内容只保存在这个浏览器里，不会上传。'
-      : '内容只在这个页面里处理，不会上传。这里不能保存，刷新后需要重新放入。';
+      ? tr('内容只保存在这个浏览器里，不会上传。', 'Everything stays in this browser. Nothing is uploaded.')
+      : tr('内容只在这个页面里处理，不会上传。这里不能保存，刷新后需要重新放入。', 'Everything stays on this page. Nothing is uploaded, and nothing can be saved here: after a reload you will have to add it again.');
     panel.showModal();
   };
 
@@ -85,20 +93,23 @@ export function setUpPanel(panel: HTMLDialogElement, button: HTMLButtonElement, 
     const { left, saved } = desk.shelve(ready, ownId(best));
     panel.close();
     await room.restock(best.marks.length > 0 && !!desk.own(ownId(best)));
-    if (left) room.say(`书格最多放 ${SHELF} 本，有 ${left} 本没有放下`, 7000);
-    else if (desk.lasting && !saved) room.say('书已放好，但内容太多，浏览器没能保存，刷新后需要重新放入', 7000);
-    else room.say(best.marks.length ? `${n} 本书已放到${room.shelf}，划线和想法抄在这本笔记本里` : `${n} 本书已放到${room.shelf}的“我的书”`, 8000);
+    const books = `${several(n, 'book')} ${n === 1 ? 'is' : 'are'} now`;
+    if (left) room.say(tr(`书格最多放 ${SHELF} 本，有 ${left} 本没有放下`, `The shelf holds ${SHELF} books; ${several(left, 'book')} did not fit`), 7000);
+    else if (desk.lasting && !saved) room.say(tr('书已放好，但内容太多，浏览器没能保存，刷新后需要重新放入', 'Shelved, but too much for this browser to save: after a reload you will have to add them again'), 7000);
+    else if (best.marks.length) room.say(tr(`${n} 本书已放到${room.shelf}，划线和想法抄在这本笔记本里`, `${books} in ${room.shelf}; your highlights and thoughts are in this notebook`), 8000);
+    else room.say(tr(`${n} 本书已放到${room.shelf}的“我的书”`, `${books} under “My books” in ${room.shelf}`), 8000);
   });
   clear.addEventListener('click', async () => {
     if (!clear.dataset.sure) {
       clear.dataset.sure = '1';
-      clear.textContent = `确定移走全部 ${desk.mine.length} 本？`;
+      const n = desk.mine.length;
+      clear.textContent = tr(`确定移走全部 ${n} 本？`, n === 1 ? 'Really remove it?' : `Really remove all ${n}?`);
       return;
     }
     if (!room.free) return;
     desk.clear();
     panel.close();
     await room.restock(false);
-    room.say('已移走你的书，这个浏览器里的划线和想法也一并删除了');
+    room.say(tr('已移走你的书，这个浏览器里的划线和想法也一并删除了', 'Your books are gone, and with them the highlights and thoughts kept in this browser'));
   });
 }

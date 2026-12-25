@@ -17,6 +17,7 @@ import { heavens } from './sky';
 import { paths } from './stroll';
 import { LAMP, table, TOP } from './table';
 import { fleece, wool } from './wool';
+import { tr } from '../i18n';
 
 /* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or walk over to the pavilion and strike the bell. */
 
@@ -223,11 +224,19 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
 
 export const place: Place = {
   id: 'summit', rest, grounds: paths, far: 1500, tone: THREE.NoToneMapping,
-  words: {
-    back: '回到石桌边', up: '抬头看云海', down: '低头看书',
-    around: '点击地面走过去 · 去亭子边敲一声钟', keyed: '按 B 敲钟 · 按 Tab 选一本书 · 用 WASD 在山顶走走',
-    bring: '带回石桌读', away: '放回书架', near: '在石桌上',
-    full: (title) => `石桌上放不下了，${title}已放回亭中的书架`,
-  },
+  words: tr<Place['words']>(
+    {
+      back: '回到石桌边', up: '抬头看云海', down: '低头看书',
+      around: '点击地面走过去 · 去亭子边敲一声钟', keyed: '按 B 敲钟 · 按 Tab 选一本书 · 用 WASD 在山顶走走',
+      bring: '带回石桌读', away: '放回书架', near: '在石桌上',
+      full: (title) => `石桌上放不下了，${title}已放回亭中的书架`,
+    },
+    {
+      back: 'Back to the stone table', up: 'Look at the clouds', down: 'Look at the book',
+      around: 'Click the ground to walk · Ring the bell by the pavilion', keyed: 'B to ring the bell · Tab to pick a book · WASD to walk',
+      bring: 'Read at the table', away: 'Put it back', near: 'on the stone table',
+      full: (title) => `No room on the stone table: ${title} is back in the pavilion`,
+    },
+  ),
   build,
 };

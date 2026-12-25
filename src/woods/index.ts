@@ -19,6 +19,7 @@ import { forest } from './trees';
 import { veil } from './veil';
 import { verdure } from './verdure';
 import { water } from './water';
+import { tr } from '../i18n';
 
 /* A cabin in the woods: read at a table in front of it over a cup of tea, or get up and walk among the trees. */
 
@@ -235,11 +236,19 @@ export const place: Place = {
   grounds: paths,
   far: 400,
   tone: THREE.NoToneMapping,
-  words: {
-    back: '回到桌边', up: '抬头看林子', down: '低头看书',
-    around: '点一下茶杯喝口茶 · 点击林间小路走过去', keyed: '按 T 喝口茶 · 按 Tab 选一本书 · 用 WASD 在林中走走',
-    bring: '带回桌边读', away: '放回书架', near: '在桌上',
-    full: (title) => `桌上放不下了，${title}已放回门廊的书架`,
-  },
+  words: tr<Place['words']>(
+    {
+      back: '回到桌边', up: '抬头看林子', down: '低头看书',
+      around: '点一下茶杯喝口茶 · 点击林间小路走过去', keyed: '按 T 喝口茶 · 按 Tab 选一本书 · 用 WASD 在林中走走',
+      bring: '带回桌边读', away: '放回书架', near: '在桌上',
+      full: (title) => `桌上放不下了，${title}已放回门廊的书架`,
+    },
+    {
+      back: 'Back to the table', up: 'Look at the woods', down: 'Look at the book',
+      around: 'Click the cup for a sip of tea · Click the path to walk', keyed: 'T for tea · Tab to pick a book · WASD to walk the woods',
+      bring: 'Read at the table', away: 'Put it back', near: 'on the table',
+      full: (title) => `No room on the table: ${title} is back on the porch shelf`,
+    },
+  ),
   build,
 };

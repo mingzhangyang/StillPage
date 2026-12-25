@@ -7,6 +7,7 @@ import { BASKET, BOOK, LANTERN, TABLE, TILT } from './camp';
 import { breaking, ground, waterline } from './coast';
 import { V } from './shapes';
 import { sands } from './stroll';
+import { tr } from '../i18n';
 
 /* The beach: read on a lounger under a parasol, or get up and walk along the water. */
 
@@ -153,11 +154,19 @@ export const place: Place = {
   grounds: sands,
   far: 9000,
   tone: THREE.CustomToneMapping,
-  words: {
-    back: '回到躺椅', up: '抬头看海', down: '低头看书',
-    around: '点击沙滩走过去 · 书篮里还有别的书', keyed: '按 Tab 选一本书 · 用 WASD 沿着海边走',
-    bring: '翻开读', away: '放回书篮', near: '在小桌上',
-    full: (title) => `小桌上放不下了，${title}已放回书篮`,
-  },
+  words: tr<Place['words']>(
+    {
+      back: '回到躺椅', up: '抬头看海', down: '低头看书',
+      around: '点击沙滩走过去 · 书篮里还有别的书', keyed: '按 Tab 选一本书 · 用 WASD 沿着海边走',
+      bring: '翻开读', away: '放回书篮', near: '在小桌上',
+      full: (title) => `小桌上放不下了，${title}已放回书篮`,
+    },
+    {
+      back: 'Back to the lounger', up: 'Look at the sea', down: 'Look at the book',
+      around: 'Click the sand to walk · There are more books in the basket', keyed: 'Tab to pick a book · WASD to walk the shore',
+      bring: 'Read it', away: 'Put it back', near: 'on the side table',
+      full: (title) => `No room on the side table: ${title} is back in the basket`,
+    },
+  ),
   build,
 };

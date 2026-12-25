@@ -1,3 +1,4 @@
+import { type Lang, lang, tagOf, tr } from './i18n';
 import { type Book, library } from './library';
 import { fit, type Mark, merge, type Notebook } from './notebooks';
 
@@ -7,22 +8,23 @@ export const ROOM = 5;
 export const SHELF = 40;
 
 /** What the reader marked and thought, in all their books: a notebook that lies beside the others. */
-export const NOTEBOOK: Book = { id: 'notebook', lang: 'zh-CN', book: '读书笔记', author: '', cloth: '#22262c', source: '' };
+export const NOTEBOOK: Book = { id: 'notebook', lang: tagOf(lang), book: tr('读书笔记', 'Reading Notes'), author: '', cloth: '#22262c', source: '' };
 
 const DESK = 'stillpage-desk';
 const NOTES = 'stillpage-notes';
+const BOTH = 'stillpage-both';
 
 /** A book of the reader's own. There is no text of it, only what they marked. */
 export interface Own extends Book { marks: Mark[] }
 
-/** Every book has its day before the first comes round again, neighbours on the shelf well apart. */
-const daily = (() => {
-  const n = library.length;
+/** Every one of these books has its day before the first comes round again, neighbours on the shelf well apart. */
+function daily(books: Book[], day: number): string {
+  const n = books.length;
   const divisor = (a: number, b: number): number => (b ? divisor(b, a % b) : a);
   let stride = Math.round(n * 0.38);
   while (divisor(stride, n) > 1) stride++;
-  return (day: number) => library[(((day * stride) % n) + n) % n].id;
-})();
+  return books[(((day * stride) % n) + n) % n].id;
+}
 
 const hash = (text: string) => {
   let h = 7;
@@ -61,27 +63,61 @@ export class Desk {
   leaf: string | null = null;
   /** Whether this page may keep anything at all. */
   readonly lasting: boolean;
+  /** Whether the desk is as the reader left it today, rather than as it is every morning. */
+  arranged = false;
+  /** Whether books in the other language come to the reader by themselves, too. */
+  private mixed: boolean;
   private notebooks: Notebook[];
 
-  constructor(private readonly store: Storage | null, private readonly day: number, wanted: string | null = null) {
+  constructor(private readonly store: Storage | null, private readonly day: number, wanted: string | null = null, private readonly tongue: Lang = lang) {
     this.lasting = this.keep('stillpage-try', 1);
     if (this.lasting) store!.removeItem('stillpage-try');
     this.notebooks = this.stored();
     this.mine = this.notebooks.map(asBook);
+    this.mixed = this.read(BOTH) === true;
 
     const kept = this.read(DESK) as { day?: number; books?: unknown } | null;
     const ids = Array.isArray(kept?.books) ? (kept.books as unknown[]).filter((id): id is string => typeof id === 'string') : [];
     const books = ids.filter((id) => id !== NOTEBOOK.id);
     const sound = kept?.day === day && books.length >= 3 && books.length <= ROOM && new Set(ids).size === ids.length && ids.every((id) => this.has(id));
+    this.arranged = sound;
     this.ids = sound ? ids : this.usual();
     this.layNotebook();
     // A book asked for by address opens, whatever was on the desk.
-    if (library.some((b) => b.id === wanted)) this.open(wanted!);
+    if (library.some((b) => b.id === wanted)) {
+      this.open(wanted!);
+      this.arranged = true;
+    }
+  }
+
+  /** Books that come to the reader by themselves, day by day or in a bottle: those in the language of the interface, unless both are wanted. All others wait on the shelves. */
+  get offered(): Book[] {
+    return this.mixed ? library : library.filter((b) => b.lang === tagOf(this.tongue));
+  }
+
+  get both(): boolean {
+    return this.mixed;
+  }
+
+  set both(yes: boolean) {
+    this.mixed = yes;
+    if (yes) this.keep(BOTH, true);
+    else this.drop(BOTH);
   }
 
   /** Today's book, then yesterday's and the day before's. */
   usual(): string[] {
-    return [0, 1, 2].map((ago) => daily(this.day - ago));
+    const books = this.offered;
+    return [0, 1, 2].map((ago) => daily(books, this.day - ago));
+  }
+
+  /** Lay out the usual books anew, now that others are offered; answers with those that went. What the reader arranged stays. */
+  refresh(): string[] {
+    if (this.arranged) return [];
+    const old = this.ids;
+    this.ids = this.usual();
+    this.layNotebook();
+    return old.filter((id) => !this.ids.includes(id));
   }
 
   /** Whether it can lie on the desk. */
@@ -117,6 +153,7 @@ export class Desk {
   }
 
   save(): void {
+    this.arranged = true;
     this.keep(DESK, { day: this.day, books: this.ids });
   }
 

@@ -1,10 +1,16 @@
 import { type Ambience, type Sound, SOUNDS, type Time } from './ambience';
+import { type Lang, lang, PAGE, tr } from './i18n';
 
-const NAMES: Record<Sound, string> = { rain: '细雨', fire: '炉火', clock: '钟摆', waves: '海浪', breeze: '海风', gulls: '鸟与虫', brook: '溪流', birds: '林中鸟鸣', leaves: '风过树梢', wind: '山风', pines: '松涛', chimes: '檐角风铃', pages: '翻书声' };
-export const heard = ({ on, sounds }: Ambience) => (on ? `声音：${sounds.map((s) => NAMES[s]).join('、')}` : '声音已关');
+export const heard = ({ on, sounds }: Ambience) => {
+  const names = sounds.map((s) => PAGE[s]![tr(0, 1)]);
+  return on ? tr(`声音：${names.join('、')}`, `Sound: ${names.join(', ')}`) : tr('声音已关', 'Sound off');
+};
+
+/** What the reader reads: `speak` another language, and `offer` them books in both. */
+interface Reading { speak: (lang: Lang) => void; offer: (both: boolean) => void; both: () => boolean }
 
 /** The panel for light and sound. `light` and `sound`: what the reader likes has changed. */
-export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, ambience: Ambience, light: () => void, sound: () => void) {
+export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, ambience: Ambience, light: () => void, sound: () => void, reading: Reading) {
   const form = panel.querySelector('form')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const show = () => {
@@ -13,6 +19,8 @@ export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, a
     field('sound').checked = ambience.on;
     field('volume').value = String(ambience.volume);
     for (const s of SOUNDS) field(s).checked = ambience.sounds.includes(s);
+    (form.elements.namedItem('lang') as RadioNodeList).value = lang;
+    field('both').checked = reading.both();
   };
   const open = () => {
     if (panel.open) return;
@@ -27,6 +35,8 @@ export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, a
   });
   form.addEventListener('input', (e) => {
     const { name, value, checked, valueAsNumber } = e.target as HTMLInputElement;
+    if (name === 'lang') { reading.speak(value as Lang); return; }
+    if (name === 'both') { reading.offer(checked); return; }
     if (name === 'time') ambience.time = value as Time;
     else if (name === 'lamp') ambience.lamp = checked;
     else if (name === 'sound') ambience.play(checked);

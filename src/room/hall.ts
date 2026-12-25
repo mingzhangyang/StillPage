@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { type Book, bookShape, dressBooks, fillShelf, HAN, library, notebookSize, OWN, sizeOf, sizesOf, type Volume } from './books';
+import { type Book, bookShape, dressBooks, fillShelf, HAN, LATIN, library, notebookSize, OWN, sizeOf, sizesOf, type Volume } from './books';
 import { floorOfHall, keepClear } from './floor';
 import { board, bookcase, brass, CASE, lamp } from './furniture';
 import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y, PANES } from './light';
 import { type Pick, pickable } from './picks';
 import type { Kit, Place, Stage } from './place';
 import { skyAt, sunAt } from './sky';
+import { tr } from '../i18n';
 
 /*
  * The library: a nave between five bookcases on either side, with an alcove and a dusky
@@ -375,10 +376,10 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   pc.strokeStyle = pc.fillStyle = '#2a1708';
   pc.lineWidth = 3;
   pc.strokeRect(8, 8, 368, 56);
-  pc.font = `600 38px ${HAN}`;
+  pc.font = tr(`600 38px ${HAN}`, `600 32px ${LATIN}`);
   pc.textAlign = 'center';
   pc.textBaseline = 'middle';
-  pc.fillText('我 的 书', 192, 38);
+  pc.fillText(tr('我 的 书', 'MY  BOOKS'), 192, 38);
   const engraved = new THREE.CanvasTexture(plate);
   engraved.colorSpace = THREE.SRGBColorSpace;
   engraved.anisotropy = 8;
@@ -490,11 +491,19 @@ export const place: Place = {
   grounds: floorOfHall,
   far: 40,
   tone: THREE.AgXToneMapping,
-  words: {
-    back: '回到书桌', up: '抬头', down: '低头看书',
-    around: '点击地面走过去 · 垂着红丝带的书可以取下来', keyed: '按 Tab 选一本书 · 用 WASD 走动',
-    bring: '带回桌上', away: '放回书架', near: '在桌上',
-    full: (title) => `桌上放不下了，${title}已放回书架`,
-  },
+  words: tr<Place['words']>(
+    {
+      back: '回到书桌', up: '抬头', down: '低头看书',
+      around: '点击地面走过去 · 垂着红丝带的书可以取下来', keyed: '按 Tab 选一本书 · 用 WASD 走动',
+      bring: '带回桌上', away: '放回书架', near: '在桌上',
+      full: (title) => `桌上放不下了，${title}已放回书架`,
+    },
+    {
+      back: 'Back to the desk', up: 'Look up', down: 'Look at the book',
+      around: 'Click the floor to walk · Books with a red ribbon can be taken down', keyed: 'Tab to pick a book · WASD to walk',
+      bring: 'Bring to the desk', away: 'Put it back', near: 'on the desk',
+      full: (title) => `No room on the desk: ${title} is back on the shelf`,
+    },
+  ),
   build: buildHall,
 };

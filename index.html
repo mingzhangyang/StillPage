@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#120b07" />
-    <title>StillPage · 静页</title>
+    <title data-t="title">StillPage · 静页</title>
     <link rel="icon" href="/static/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -14,76 +14,82 @@
       <article class="print">
         <div class="text" id="text"></div>
       </article>
-      <a class="sources" href="./books/README.txt" target="_blank" rel="noopener">文本来源</a>
+      <a class="sources" href="./books/README.txt" target="_blank" rel="noopener" data-t="sources">文本来源</a>
     </main>
     <div id="curtain"></div>
     <p id="hint" role="status"></p>
-    <div id="card" role="group" aria-label="手里的东西" hidden>
+    <div id="card" role="group" aria-label="手里的东西" hidden data-t-label="held">
       <b></b>
       <span></span>
       <div>
-        <button type="button" class="bring">带回桌上</button>
-        <button type="button" class="back">放回书架</button>
+        <button type="button" class="bring" data-t="bring">带回桌上</button>
+        <button type="button" class="back" data-t="back">放回书架</button>
       </div>
     </div>
     <div id="corner">
-      <button type="button" id="mine" hidden>放入我的书</button>
-      <button type="button" id="elsewhere" hidden>去海边</button>
-      <button type="button" id="mood" hidden>光线与声音</button>
-      <button type="button" id="look">抬头</button>
+      <button type="button" id="mine" hidden data-t="mine">放入我的书</button>
+      <button type="button" id="elsewhere" hidden data-t="elsewhere">去海边</button>
+      <button type="button" id="mood" hidden data-t="mood">光线与声音</button>
+      <button type="button" id="look" data-t="look">抬头</button>
     </div>
-    <div id="shelf" role="toolbar" aria-label="可以拿起的书" hidden></div>
+    <div id="shelf" role="toolbar" aria-label="可以拿起的书" hidden data-t-label="shelf"></div>
     <dialog id="ambience" aria-labelledby="ambience-title">
-      <h2 id="ambience-title">光线与声音</h2>
+      <h2 id="ambience-title" data-t="mood">光线与声音</h2>
       <form method="dialog">
         <fieldset>
-          <legend>时间</legend>
-          <label class="wide"><input type="radio" name="time" value="auto" /><span>跟随当地时间</span></label>
-          <label><input type="radio" name="time" value="dawn" /><span>清晨</span></label>
-          <label><input type="radio" name="time" value="day" /><span>白天</span></label>
-          <label><input type="radio" name="time" value="dusk" /><span>黄昏</span></label>
-          <label><input type="radio" name="time" value="night" /><span>夜晚</span></label>
+          <legend data-t="time">时间</legend>
+          <label class="wide"><input type="radio" name="time" value="auto" /><span data-t="auto">跟随当地时间</span></label>
+          <label><input type="radio" name="time" value="dawn" /><span data-t="dawn">清晨</span></label>
+          <label><input type="radio" name="time" value="day" /><span data-t="day">白天</span></label>
+          <label><input type="radio" name="time" value="dusk" /><span data-t="dusk">黄昏</span></label>
+          <label><input type="radio" name="time" value="night" /><span data-t="night">夜晚</span></label>
         </fieldset>
-        <label class="switch"><span data-at="hall">台灯</span><span data-at="shore">提灯</span><span data-at="woods">马灯</span><span data-at="summit">风灯</span><input type="checkbox" role="switch" name="lamp" /></label>
-        <label class="switch">声音<input type="checkbox" role="switch" name="sound" /></label>
+        <label class="switch"><span data-at="hall" data-t="lamp-hall">台灯</span><span data-at="shore" data-t="lamp-shore">提灯</span><span data-at="woods" data-t="lamp-woods">马灯</span><span data-at="summit" data-t="lamp-summit">风灯</span><input type="checkbox" role="switch" name="lamp" /></label>
+        <label class="switch"><span data-t="sound">声音</span><input type="checkbox" role="switch" name="sound" /></label>
         <fieldset>
-          <legend class="unseen">听到什么</legend>
-          <label data-at="hall"><input type="checkbox" name="rain" /><span>细雨</span></label>
-          <label data-at="hall"><input type="checkbox" name="fire" /><span>炉火</span></label>
-          <label data-at="hall"><input type="checkbox" name="clock" /><span>钟摆</span></label>
-          <label data-at="shore"><input type="checkbox" name="waves" /><span>海浪</span></label>
-          <label data-at="shore"><input type="checkbox" name="breeze" /><span>海风</span></label>
-          <label data-at="shore"><input type="checkbox" name="gulls" /><span>鸟与虫</span></label>
-          <label data-at="woods"><input type="checkbox" name="brook" /><span>溪流</span></label>
-          <label data-at="woods"><input type="checkbox" name="birds" /><span>林中鸟鸣</span></label>
-          <label data-at="woods"><input type="checkbox" name="leaves" /><span>风过树梢</span></label>
-          <label data-at="summit"><input type="checkbox" name="wind" /><span>山风</span></label>
-          <label data-at="summit"><input type="checkbox" name="pines" /><span>松涛</span></label>
-          <label data-at="summit"><input type="checkbox" name="chimes" /><span>檐角风铃</span></label>
-          <label><input type="checkbox" name="pages" /><span>翻书声</span></label>
+          <legend class="unseen" data-t="heard">听到什么</legend>
+          <label data-at="hall"><input type="checkbox" name="rain" /><span data-t="rain">细雨</span></label>
+          <label data-at="hall"><input type="checkbox" name="fire" /><span data-t="fire">炉火</span></label>
+          <label data-at="hall"><input type="checkbox" name="clock" /><span data-t="clock">钟摆</span></label>
+          <label data-at="shore"><input type="checkbox" name="waves" /><span data-t="waves">海浪</span></label>
+          <label data-at="shore"><input type="checkbox" name="breeze" /><span data-t="breeze">海风</span></label>
+          <label data-at="shore"><input type="checkbox" name="gulls" /><span data-t="gulls">鸟与虫</span></label>
+          <label data-at="woods"><input type="checkbox" name="brook" /><span data-t="brook">溪流</span></label>
+          <label data-at="woods"><input type="checkbox" name="birds" /><span data-t="birds">林中鸟鸣</span></label>
+          <label data-at="woods"><input type="checkbox" name="leaves" /><span data-t="leaves">风过树梢</span></label>
+          <label data-at="summit"><input type="checkbox" name="wind" /><span data-t="wind">山风</span></label>
+          <label data-at="summit"><input type="checkbox" name="pines" /><span data-t="pines">松涛</span></label>
+          <label data-at="summit"><input type="checkbox" name="chimes" /><span data-t="chimes">檐角风铃</span></label>
+          <label><input type="checkbox" name="pages" /><span data-t="pages">翻书声</span></label>
         </fieldset>
-        <label class="volume">音量<input type="range" name="volume" min="0.1" max="1" step="0.05" /></label>
-        <p>每次打开都从安静开始。</p>
+        <label class="volume"><span data-t="volume">音量</span><input type="range" name="volume" min="0.1" max="1" step="0.05" /></label>
+        <fieldset class="tongue">
+          <legend>语言 · Language</legend>
+          <label><input type="radio" name="lang" value="zh" /><span lang="zh-CN">中文</span></label>
+          <label><input type="radio" name="lang" value="en" /><span lang="en">English</span></label>
+        </fieldset>
+        <label class="switch"><span data-t="both">每日的书也选英文书</span><input type="checkbox" role="switch" name="both" /></label>
+        <p data-t="quiet">每次打开都从安静开始。</p>
         <div class="end">
-          <a class="sources" href="./books/README.txt" target="_blank" rel="noopener">文本来源</a>
-          <button class="close">完成</button>
+          <a class="sources" href="./books/README.txt" target="_blank" rel="noopener" data-t="sources">文本来源</a>
+          <button class="close" data-t="done">完成</button>
         </div>
       </form>
     </dialog>
     <dialog id="import" aria-labelledby="import-title">
-      <h2 id="import-title">把你读过的书放上书架</h2>
-      <p>书会放上你自己的书架，划线和想法会抄进桌上的笔记本。</p>
-      <p>在微信读书里打开一本书的笔记，把全部笔记复制或导出，粘贴到这里，可以一次贴多本。也可以选择 txt、md 或 json 文件。还没有划线的在读书，每行写一个《书名》和作者就行。</p>
-      <textarea aria-label="微信读书笔记" placeholder="《书名》&#10;作者&#10;12个笔记&#10;&#10;◆ 你的划线……"></textarea>
-      <button type="button" class="choose">选择文件</button>
+      <h2 id="import-title" data-t="import-title">把你读过的书放上书架</h2>
+      <p data-t="import-about">书会放上你自己的书架，划线和想法会抄进桌上的笔记本。</p>
+      <p data-t="import-how">在微信读书里打开一本书的笔记，把全部笔记复制或导出，粘贴到这里，可以一次贴多本。也可以选择 txt、md 或 json 文件。还没有划线的在读书，每行写一个《书名》和作者就行。</p>
+      <textarea data-t-label="paste" data-t-placeholder="paste-example" aria-label="微信读书笔记" placeholder="《书名》&#10;作者&#10;12个笔记&#10;&#10;◆ 你的划线……"></textarea>
+      <button type="button" class="choose" data-t="choose">选择文件</button>
       <input type="file" accept=".txt,.md,.markdown,.json,text/plain,text/markdown,application/json" multiple hidden />
       <p class="verdict" role="status"></p>
-      <ul aria-label="认出的书"></ul>
+      <ul aria-label="认出的书" data-t-label="found"></ul>
       <p class="lasting"></p>
       <div class="row">
-        <button type="button" class="shelve" disabled>放上书架</button>
-        <button type="button" class="close">取消</button>
-        <button type="button" class="clear" hidden>移走我的书</button>
+        <button type="button" class="shelve" disabled data-t="shelve">放上书架</button>
+        <button type="button" class="close" data-t="cancel">取消</button>
+        <button type="button" class="clear" hidden data-t="clear">移走我的书</button>
       </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

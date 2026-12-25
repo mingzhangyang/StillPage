@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
 
-/** Adds the manifest, versioned from package.json, and the icons it names. */
+/**
+ * Adds the manifest, versioned from package.json, the icons it names, and its name and
+ * description in each language. `_locales` is the one name with `_` that Chrome accepts.
+ */
 function extensionPackage(): Plugin {
   return {
     name: 'extension-package',
@@ -13,6 +16,10 @@ function extensionPackage(): Plugin {
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, null, 2) });
       for (const icon of Object.values<string>(manifest.icons)) {
         this.emitFile({ type: 'asset', fileName: icon, source: read(`extension/${icon}`) });
+      }
+      for (const locale of readdirSync(new URL('extension/_locales', import.meta.url))) {
+        const fileName = `_locales/${locale}/messages.json`;
+        this.emitFile({ type: 'asset', fileName, source: read(`extension/${fileName}`) });
       }
     },
   };
