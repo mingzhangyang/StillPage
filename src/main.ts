@@ -2,7 +2,7 @@ import { Ambience, isPlace, type Where } from './ambience';
 import { Desk, dayOf, NOTEBOOK, SHELF } from './desk';
 import type { Book } from './library';
 import { heard, setUpMood } from './mood';
-import { compose, copyWhole, draw, flow, lay, leaf, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
+import { compose, copyWhole, draw, flow, lay, leaf, legible, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
 import { lastPage, quote, read } from './places';
 import type { Host, Letter, Room } from './room';
@@ -122,15 +122,17 @@ function whenVisible(): Promise<void> {
 /* ---------- A message in a bottle ---------- */
 
 let washedUp: { id: string; passage: Passage } | null = null;
-async function letter(): Promise<Letter | null> {
+async function letter(unit: (id: string) => number): Promise<Letter | null> {
   const others = desk.books.filter((b) => !desk.ids.includes(b.id));
   for (let tries = 0; tries < 6; tries++) {
     const book = others[Math.floor(Math.random() * others.length)];
     try {
       const at = await read(book, 2 * Math.ceil(Math.random() * (lastPage(book) / 2)) || 2);
-      const words = quote(at, book.lang, Math.random());
+      const passage = { ...book, ...at };
+      // Only what will be there to see when the book is opened, in type as large as this screen needs.
+      const words = quote(at, book.lang, Math.random(), legible(compose(passage, measure, scaleFor(unit(book.id)))));
       if (!words) continue;
-      washedUp = { id: book.id, passage: { ...book, ...at } };
+      washedUp = { id: book.id, passage };
       return { id: book.id, words, from: `${nameOf(book)} ${book.author}`, lang: book.lang };
     } catch (error) {
       console.warn('No letter:', error);

@@ -86,14 +86,11 @@ export async function read(book: Book, page: number): Promise<Place> {
 /** Words that end in a stop without ending a sentence. */
 const SHORT = /(?:^|\s)[(“‘]*(?:Mr|Mrs|Ms|Dr|St|Esq|Messrs|Rev|Capt|Col|Prof|No|Nos|vol|p|pp|c|cf|i\.e|e\.g|viz|[A-Z])\.[”’)]*\s*$/;
 
-/** Some lines from two pages that can stand by themselves; `luck`, from 0 to 1, says which. */
-export function quote({ lines, continued }: Pick<Place, 'lines' | 'continued'>, lang: Book['lang'], luck: number): string | null {
+/** Some lines from two pages that can stand by themselves; `luck`, from 0 to 1, says which. `legible`: what there is room for on these pages, without spaces. */
+export function quote({ lines, continued }: Pick<Place, 'lines' | 'continued'>, lang: Book['lang'], luck: number, legible: string): string | null {
   const [least, most] = lang === 'en' ? [45, 190] : [12, 56];
   const found: string[] = [];
-  let seen = 0;
   lines.forEach((line, n) => {
-    if (seen > SPAN[lang] * 0.7) return;
-    seen += line.length;
     if (/^[#@]/.test(line)) return;
     if (line.startsWith('> ')) {
       const verses = line.slice(2).replace(/_/g, '').split('|').map((v) => v.trim());
@@ -115,7 +112,7 @@ export function quote({ lines, continued }: Pick<Place, 'lines' | 'continued'>, 
   });
   const whole = found.filter((words) => {
     const count = (c: string) => words.split(c).length;
-    return words.length >= Math.min(least, 10) && words.length <= most && count('“') === count('”') && count('「') === count('」') && count('（') === count('）') && count('(') === count(')')
+    return words.length >= Math.min(least, 10) && words.length <= most && legible.includes(words.replace(/\s/g, '')) && count('“') === count('”') && count('「') === count('」') && count('（') === count('）') && count('(') === count(')')
       && /^[“‘「『（(]*[\p{Lu}\p{Lo}]/u.test(words) && /[\p{Lo}。！？.!?”’」』;；：:,，—-]$/u.test(words);
   });
   return whole[Math.min(Math.floor(luck * whole.length), whole.length - 1)] ?? null;

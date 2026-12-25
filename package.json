@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build --base=./",
     "build:extension": "tsc --noEmit && vite build --mode extension --base=./",
     "preview": "vite preview",
+    "deploy": "npm run build && npx wrangler@4 deploy",
     "dev:atelier": "npm run build:atelier && node scripts/serve.mjs",
     "build:atelier": "node scripts/build.mjs",
     "check": "tsc --noEmit && tsc -p tsconfig.atelier.json --noEmit && node scripts/check-boundaries.mjs",

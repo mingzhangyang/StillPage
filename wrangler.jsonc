@@ -1,0 +1,13 @@
+// The website on Cloudflare Workers: the files `npm run build` makes, and no code of our own.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "stillpage",
+  "compatibility_date": "2026-12-01",
+  // Deploying makes the DNS record and the certificate; the zone has to be in the same account.
+  "routes": [{ "pattern": "page.orangely.xyz", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist/app",
+    // A book that is not there has to be missing, not answered with the start page.
+    "not_found_handling": "none"
+  }
+}

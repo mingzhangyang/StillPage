@@ -23,6 +23,12 @@ Run `npm run build:extension`, open `chrome://extensions`, turn on Developer mod
 
 运行 `npm run build:extension`，打开 `chrome://extensions`，开启“开发者模式”，点“加载已解压的扩展程序”，选择 `dist/extension`。离线可用，不申请任何权限。
 
+## Website on Cloudflare / 发布到 Cloudflare
+
+The website is the same page, served as static files by a Cloudflare Worker without any code of its own; [`wrangler.jsonc`](wrangler.jsonc) says how, and puts it at [page.orangely.xyz](https://page.orangely.xyz); publishing your own copy, change or remove `routes` there. To publish it whenever `main` changes, open Workers & Pages in the Cloudflare dashboard, choose Create application, then GitHub and this repository, name it `stillpage` as in that file, or the build fails, and set the build command to `npm run build` and the deploy command to `npx wrangler deploy`. To publish by hand, run `npx wrangler@4 login` once and then `npm run deploy`. What a reader brings in stays in their browser there too, apart from what the extension keeps.
+
+网站就是同一个页面，由 Cloudflare Worker 作为静态文件提供，没有服务端代码，配置见 [`wrangler.jsonc`](wrangler.jsonc)，网址是 [page.orangely.xyz](https://page.orangely.xyz)；发布自己的副本时，请改掉或删去其中的 `routes`。想在 `main` 更新时自动发布：在 Cloudflare 控制台打开 Workers & Pages，依次选 Create application、GitHub 和这个仓库，名称填 `stillpage`（要与配置文件一致，否则构建失败），构建命令填 `npm run build`，部署命令填 `npx wrangler deploy`。想手动发布：先运行一次 `npx wrangler@4 login`，之后运行 `npm run deploy`。放进网站的书同样只保存在浏览器里，与扩展里的互不相通。
+
 ## Moving about / 走动
 
 | | |
@@ -108,9 +114,9 @@ Raise your head at the desk and choose “放入我的书”. Paste, choose or d
 | Saved answers of the WeRead agent gateway: highlights, thoughts, notebooks, shelf / 微信读书 Agent 接口返回并保存下来的划线、想法、笔记本、书架 | `.json` |
 | A plain list of titles / 只有书名的清单 | `《书名》 作者` |
 
-Up to 40 books stand on their own shelf, in the first bookcase on the right. An export holds no text of the books, so these do not open. What you marked is copied into a notebook that lies on the desk beside the other books: highlights in black, your thoughts in blue, under the title and the chapter they belong to. Every time it is opened it is at another place; take one of your books from the shelf to open it at that book. Everything stays in this browser: nothing is uploaded, and StillPage itself never contacts WeRead. Taking your books away again deletes what was kept.
+Up to 40 books stand on their own shelf, in the first bookcase on the right. If there are more, those with highlights go first, and none that is there with highlights makes room for a new one. An export holds no text of the books, so these do not open. What you marked is copied into a notebook that lies on the desk beside the other books: highlights in black, your thoughts in blue, under the title and the chapter they belong to. Every time it is opened it is at another place; take one of your books from the shelf to open it at that book. Everything stays in this browser: nothing is uploaded, and StillPage itself never contacts WeRead. Taking your books away again deletes what was kept.
 
-最多 40 本，放在右手边第一排书架的“我的书”。导出的数据里没有原文，所以这些书本身不能翻开；划线和想法抄在桌上的一本笔记本里，不占其他书的位置：上方是书名和章节，划线用黑墨，想法用蓝墨。每次翻开落在不同的地方；从书架取下自己的一本书，可以让笔记本翻到这本。内容只保存在当前浏览器，不会上传，StillPage 也不会连接微信读书。移走书时，保存的划线和想法会一并删除。
+最多 40 本，放在右手边第一排书架的“我的书”。放不下时，有划线的书优先；架上已有划线的书不会被新书挤掉。导出的数据里没有原文，所以这些书本身不能翻开；划线和想法抄在桌上的一本笔记本里，不占其他书的位置：上方是书名和章节，划线用黑墨，想法用蓝墨。每次翻开落在不同的地方；从书架取下自己的一本书，可以让笔记本翻到这本。内容只保存在当前浏览器，不会上传，StillPage 也不会连接微信读书。移走书时，保存的划线和想法会一并删除。
 
 ## Content / 内容
 

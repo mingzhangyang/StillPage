@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, access } from 'node:fs/promises';
+import { readdir, readFile, access, stat } from 'node:fs/promises';
 import { initialPreview, reducePreview } from '../dist/web/js/app/preview-state.js';
 import { isSceneId, sceneIds, scenes } from '../dist/web/js/scenes/catalog.js';
 import { isLightMode } from '../dist/web/js/design/theme.js';
@@ -41,6 +41,36 @@ test('the extension is self-contained and requires no permissions', async () => 
     await access(`dist/extension/${url}`);
   }
   assert.ok(!/<script(?![^>]*\ssrc=)/.test(html), 'inline scripts are blocked in extensions');
+});
+test('from the page one gets to the sources of the texts and their licence', async () => {
+  for (const out of ['dist/app', 'dist/extension']) {
+    const html = await readFile(`${out}/index.html`, 'utf8');
+    // Once in the panel, once on the plain page that stands in for the room.
+    assert.equal([...html.matchAll(/<a class="sources" href="\.\/books\/README\.txt" target="_blank" rel="noopener">/g)].length, 2, out);
+    const sources = await readFile(`${out}/books/README.txt`, 'utf8');
+    // The mark in front tells browsers it is UTF-8; without it, Chrome garbles the Chinese in an extension.
+    assert.ok(sources.startsWith('\ufeff'));
+    assert.ok(sources.includes('https://creativecommons.org/licenses/by-sa/4.0/'));
+    for (const [, url] of (await readFile('src/library.ts', 'utf8')).matchAll(/source: '(https:[^']+)'/g)) assert.ok(sources.includes(url), url);
+  }
+});
+test('the website can be served by Cloudflare as it is, under the same policy as the extension', async () => {
+  const config = JSON.parse((await readFile('wrangler.jsonc', 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
+  assert.equal(config.main, undefined);
+  assert.deepEqual(config.routes, [{ pattern: 'page.orangely.xyz', custom_domain: true }]);
+  assert.equal(config.assets.directory, './dist/app');
+  assert.equal(config.assets.not_found_handling, 'none');
+  await access(`${config.assets.directory}/index.html`);
+  const files = (await readdir(config.assets.directory, { recursive: true, withFileTypes: true })).filter(f => f.isFile());
+  assert.ok(files.length < 20_000);
+  for (const f of files) assert.ok((await stat(`${f.parentPath}/${f.name}`)).size < 25 * 1024 ** 2, f.name);
+  const rules = (await readFile('dist/app/_headers', 'utf8')).split(/\n(?=\/)/);
+  const manifest = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
+  assert.ok(rules[0].startsWith('/*\n') && rules[0].includes(`  Content-Security-Policy: ${manifest.content_security_policy.extension_pages}\n`));
+  assert.match(rules[1], /^\/assets\/\*\n {2}! Cache-Control\n {2}Cache-Control: .*immutable\n$/);
+  for (const name of await readdir('dist/app/assets')) assert.match(name, /-[\w-]{8}\.\w+$/, 'kept for a year, so its name has to change with it');
+  // Chrome does not load an extension with such a file in it.
+  assert.deepEqual((await readdir('dist/extension', { recursive: true })).filter(f => /(^|\/)_/.test(f)), []);
 });
 function luminance(hex) {
   const channels = hex.slice(1).match(/../g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);

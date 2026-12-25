@@ -1,5 +1,5 @@
 import { type Book, library } from './library';
-import { type Mark, merge, type Notebook } from './notebooks';
+import { fit, type Mark, merge, type Notebook } from './notebooks';
 
 /** Most books that lie on the desk at once, the open one included. */
 export const ROOM = 5;
@@ -123,8 +123,9 @@ export class Desk {
   /** Put the reader's books on their shelf, and open the notebook at `show`. `left`: how many found no place. */
   shelve(more: Notebook[], show: string | null): { left: number; saved: boolean } {
     // Another tab may have brought some in since this one was opened.
-    const all = merge(this.lasting ? this.stored() : this.notebooks, more);
-    return { left: Math.max(0, all.length - SHELF), saved: this.replace(all.slice(0, SHELF), show) };
+    const old = this.lasting ? this.stored() : this.notebooks;
+    const all = merge(old, more);
+    return { left: Math.max(0, all.length - SHELF), saved: this.replace(fit(all, old, SHELF), show) };
   }
 
   /** Take the reader's books away again, along with everything kept of them. */
