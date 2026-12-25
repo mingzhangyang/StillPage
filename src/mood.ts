@@ -6,8 +6,11 @@ export const heard = ({ on, sounds }: Ambience) => {
   return on ? tr(`声音：${names.join('、')}`, `Sound: ${names.join(', ')}`) : tr('声音已关', 'Sound off');
 };
 
-/** The panel for light and sound. `light` and `sound`: what the reader likes has changed; `speak`: they read another language. */
-export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, ambience: Ambience, light: () => void, sound: () => void, speak: (lang: Lang) => void) {
+/** What the reader reads: `speak` another language, and `offer` them books in both. */
+interface Reading { speak: (lang: Lang) => void; offer: (both: boolean) => void; both: () => boolean }
+
+/** The panel for light and sound. `light` and `sound`: what the reader likes has changed. */
+export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, ambience: Ambience, light: () => void, sound: () => void, reading: Reading) {
   const form = panel.querySelector('form')!;
   const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
   const show = () => {
@@ -17,6 +20,7 @@ export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, a
     field('volume').value = String(ambience.volume);
     for (const s of SOUNDS) field(s).checked = ambience.sounds.includes(s);
     (form.elements.namedItem('lang') as RadioNodeList).value = lang;
+    field('both').checked = reading.both();
   };
   const open = () => {
     if (panel.open) return;
@@ -31,7 +35,8 @@ export function setUpMood(panel: HTMLDialogElement, button: HTMLButtonElement, a
   });
   form.addEventListener('input', (e) => {
     const { name, value, checked, valueAsNumber } = e.target as HTMLInputElement;
-    if (name === 'lang') { speak(value as Lang); return; }
+    if (name === 'lang') { reading.speak(value as Lang); return; }
+    if (name === 'both') { reading.offer(checked); return; }
     if (name === 'time') ambience.time = value as Time;
     else if (name === 'lamp') ambience.lamp = checked;
     else if (name === 'sound') ambience.play(checked);

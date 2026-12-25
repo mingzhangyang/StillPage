@@ -86,6 +86,7 @@ export const PAGE: Record<string, readonly [zh: string, en: string]> = {
   chimes: ['檐角风铃', 'Wind chimes'],
   pages: ['翻书声', 'Page turns'],
   volume: ['音量', 'Volume'],
+  both: ['每日的书也选英文书', 'Daily books in Chinese, too'],
   quiet: ['每次打开都从安静开始。', 'Every visit begins in silence.'],
   done: ['完成', 'Done'],
   'import-title': ['把你读过的书放上书架', 'Shelve the books you have read'],

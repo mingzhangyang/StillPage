@@ -264,7 +264,7 @@ const mine = (n, lines = 1) => Array.from({ length: n }, (_, i) => ({ book: `书
 
 test('every book has its day', () => {
   const { Desk, dayOf } = desk;
-  const n = new Desk(null, 0).books.length;
+  const n = new Desk(null, 0).offered.length;
   const days = Array.from({ length: n }, (_, day) => new Desk(null, day).ids);
   assert.equal(new Set(days.map(ids => ids[0])).size, n);
   for (const ids of days) assert.equal(new Set(ids).size, 3);
@@ -287,6 +287,49 @@ test('the desk is kept for the day, holds five books, and starts afresh the next
     store.setItem('stillpage-desk', broken);
     assert.deepEqual(new Desk(store, 100).ids, usual);
   }
+});
+
+test('books come by themselves in the language of the interface, and in both only if asked to', () => {
+  const { Desk } = desk;
+  const langs = d => new Set(d.ids.filter(id => id !== 'notebook').map(id => d.book(id).lang));
+  for (const [tongue, tag] of [['zh', 'zh-CN'], ['en', 'en']]) {
+    const own = library.filter(b => b.lang === tag);
+    const days = own.map((_, day) => new Desk(null, day, null, tongue));
+    assert.deepEqual(days[0].offered, own);
+    assert.equal(new Set(days.map(d => d.ids[0])).size, own.length);
+    for (const d of days) { assert.equal(new Set(d.ids).size, 3); assert.deepEqual([...langs(d)], [tag]); }
+    // There is always another one for the bottle.
+    assert.ok(own.length > desk.ROOM);
+  }
+  const store = storage();
+  const d = new Desk(store, 7, null, 'en');
+  const usual = [...d.ids];
+  d.both = true;
+  assert.deepEqual(d.offered, library);
+  const gone = d.refresh();
+  assert.deepEqual(gone, usual.filter(id => !d.ids.includes(id)));
+  assert.deepEqual(new Desk(store, 7, null, 'en').ids, d.ids);
+  assert.equal(new Set(library.map((_, day) => new Desk(store, day, null, 'en').ids[0])).size, library.length);
+  d.both = false;
+  d.refresh();
+  assert.deepEqual(d.ids, usual);
+  assert.equal(new Desk(store, 7, null, 'en').both, false);
+});
+
+test('a desk the reader has arranged stays, whichever books are offered', () => {
+  const { Desk } = desk;
+  const store = storage();
+  const d = new Desk(store, 7, null, 'en');
+  assert.equal(d.arranged, false);
+  d.open('tang-shi');
+  d.save();
+  d.both = true;
+  assert.deepEqual(d.refresh(), []);
+  // Not even another language changes it before the next morning.
+  assert.deepEqual(new Desk(store, 7, null, 'zh').ids, d.ids);
+  assert.equal(new Desk(store, 7, null, 'zh').arranged, true);
+  assert.equal(new Desk(store, 8, null, 'zh').arranged, false);
+  assert.equal(new Desk(null, 7, 'tang-shi', 'en').arranged, true);
 });
 
 test('an address opens its book, whatever else was on the desk', () => {

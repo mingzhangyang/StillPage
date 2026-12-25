@@ -49,9 +49,9 @@ The website is the same page, served as static files by a Cloudflare Worker with
 | In the woods: click the cup, or T; click the pot / 在林中：点茶杯或按 T；点茶壶 | Drink some tea; pour some more / 喝口茶；续茶 |
 | On the summit: click the bell, or B / 在山顶：点铜钟，或按 B | Go over to it and strike it / 走过去敲一声 |
 
-A different book lies open each day, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight.
+A different book lies open each day, in the language of the interface unless you ask for both, and every time you come it is open at another page. Three to five fit on the desk; when it is full, the one opened longest ago goes back to its shelf. The desk stays as you left it until midnight.
 
-每天翻开一本不同的书，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。
+每天翻开一本不同的书，默认与界面语言相同，每次打开都落在不同的一页。桌上放三到五本，放满后最久没翻开的一本会回到书架。当天桌面保持你留下的样子，第二天重新开始。
 
 ## The beach / 海边
 
@@ -97,9 +97,9 @@ Rain, a fire, a clock and the sound of the books can be heard, each on its own o
 
 ## Language / 语言
 
-The interface is in Chinese or English, whichever of the two comes first among the browser's languages, and English for everybody else. The other one can be chosen under “Light & sound”, and is remembered in this browser; `?lang=en` or `?lang=zh` asks for one by address. The books stay in the language they are in. The name and description of the extension follow the language of Chrome itself.
+The interface is in Chinese or English, whichever of the two comes first among the browser's languages, and English for everybody else. The other one can be chosen under “Light & sound”, and is remembered in this browser; `?lang=en` or `?lang=zh` asks for one by address. The books stay in the language they are in: the one that lies open each day, and the one a message in a bottle is from, are in the language of the interface. Switch on “Daily books in Chinese, too” for books in both; a desk you have changed today stays as it is until midnight. All thirty stand on the shelves either way. The name and description of the extension follow the language of Chrome itself.
 
-界面有中文和英文两种：按浏览器的语言顺序，先出现哪个就用哪个，两个都没有则用英文。也可以在“光线与声音”里手动切换，选择保存在当前浏览器；`?lang=zh`、`?lang=en` 可以在地址里指定。书的内容不随界面语言改变。扩展的名称和简介跟随 Chrome 自身的语言。
+界面有中文和英文两种：按浏览器的语言顺序，先出现哪个就用哪个，两个都没有则用英文。也可以在“光线与声音”里手动切换，选择保存在当前浏览器；`?lang=zh`、`?lang=en` 可以在地址里指定。书的内容不翻译：每天翻开的书和漂流瓶里的句子，默认只从与界面语言相同的书里选；打开“每日的书也选英文书”，两种都会选到，当天动过的桌面保持到午夜。书架上始终是全部三十本。扩展的名称和简介跟随 Chrome 自身的语言。
 
 ## A certain page / 指定一页
 

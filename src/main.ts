@@ -136,7 +136,7 @@ function whenVisible(): Promise<void> {
 
 let washedUp: { id: string; passage: Passage } | null = null;
 async function letter(unit: (id: string) => number): Promise<Letter | null> {
-  const others = desk.books.filter((b) => !desk.ids.includes(b.id));
+  const others = desk.offered.filter((b) => !desk.ids.includes(b.id));
   for (let tries = 0; tries < 6; tries++) {
     const book = others[Math.floor(Math.random() * others.length)];
     try {
@@ -294,10 +294,13 @@ const sound = async () => {
   if (!well) room.say(tr('有的声音没有取到，请检查网络后再试', 'Some sounds did not arrive. Check your connection and try again.'));
 };
 
-/** The words are settled when the page is loaded, so another language is another loading: same book, same page, same place. */
+/**
+ * The words are settled when the page is loaded, so another language is another loading, in the
+ * same place. Books the reader has laid out stay, open at the same page; the usual ones may be others.
+ */
 function speak(next: Lang): void {
   if (next === lang) return;
-  desk.save();
+  if (desk.arranged) desk.save();
   ambience.save();
   remember();
   const url = new URL(location.href);
@@ -305,6 +308,22 @@ function speak(next: Lang): void {
   for (const name of ['p', 'page', 's', 'lang']) url.searchParams.delete(name);
   if (!keepLang(next)) url.searchParams.set('lang', next);
   location.replace(url.href);
+}
+
+/** Books in both languages, or only in the reader's own: on a desk nobody has touched today, at once. */
+let laying = Promise.resolve();
+function offer(both: boolean): void {
+  desk.both = both;
+  if (desk.arranged) {
+    room.say(tr('今天桌上的书保持不变，明天起生效', 'Your desk stays as you left it; this begins tomorrow'), 5000);
+    return;
+  }
+  // One after the other, however fast the switch is flicked.
+  laying = laying.then(async () => {
+    const gone = desk.refresh();
+    for (const id of gone) places.delete(id);
+    if (gone.length) await room.restock(false);
+  });
 }
 
 whenVisible()
@@ -325,7 +344,7 @@ whenVisible()
     const { open: openMood } = setUpMood(byId<HTMLDialogElement>('ambience'), byId<HTMLButtonElement>('mood'), ambience, () => {
       change();
       void sound();
-    }, () => void sound(), speak);
+    }, () => void sound(), { speak, offer, both: () => desk.both });
     touched.lamp = () => {
       ambience.lamp = !ambience.lamp;
       ambience.save();
