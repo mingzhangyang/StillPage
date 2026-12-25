@@ -42,6 +42,18 @@ test('the extension is self-contained and requires no permissions', async () => 
   }
   assert.ok(!/<script(?![^>]*\ssrc=)/.test(html), 'inline scripts are blocked in extensions');
 });
+test('from the page one gets to the sources of the texts and their licence', async () => {
+  for (const out of ['dist/app', 'dist/extension']) {
+    const html = await readFile(`${out}/index.html`, 'utf8');
+    // Once in the panel, once on the plain page that stands in for the room.
+    assert.equal([...html.matchAll(/<a class="sources" href="\.\/books\/README\.txt" target="_blank" rel="noopener">/g)].length, 2, out);
+    const sources = await readFile(`${out}/books/README.txt`, 'utf8');
+    // The mark in front tells browsers it is UTF-8; without it, Chrome garbles the Chinese in an extension.
+    assert.ok(sources.startsWith('\ufeff'));
+    assert.ok(sources.includes('https://creativecommons.org/licenses/by-sa/4.0/'));
+    for (const [, url] of (await readFile('src/library.ts', 'utf8')).matchAll(/source: '(https:[^']+)'/g)) assert.ok(sources.includes(url), url);
+  }
+});
 test('the website can be served by Cloudflare as it is, under the same policy as the extension', async () => {
   const config = JSON.parse((await readFile('wrangler.jsonc', 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
   assert.equal(config.main, undefined);

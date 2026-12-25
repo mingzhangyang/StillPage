@@ -1,4 +1,4 @@
-The texts in this folder / 本目录的文本
+﻿The texts in this folder / 本目录的文本
 ======================================
 
 The works themselves are in the public domain. They are given here in full, except that the
