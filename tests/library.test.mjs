@@ -108,6 +108,7 @@ test('every book is there in full, and says where it comes from', async () => {
         assert.equal(line.split('_').length % 2, 1, `${where}: italics never end: ${line.slice(0, 80)}`);
       }
       assert.equal(/[A-Za-z]{4}/.test(text), b.lang === 'en', where);
+      assert.doesNotMatch(text, /^[a-z]+(_[a-z]+)+$/m, `${where}: the name of a picture`);
       // Its pictures stood in the middle of paragraphs, which go on without them.
       if (b.id === 'pride-and-prejudice') assert.doesNotMatch(text, /^[a-z]/m, `${where}: a paragraph in two`);
     }

@@ -81,6 +81,8 @@ def walden(t):
              'Brute Neighbors', 'House-Warming', 'Former Inhabitants and Winter Visitors', 'Winter Animals', 'The Pond in Winter', 'Spring', 'Conclusion']
     pattern = '|'.join(re.escape(n).replace(r'\ ', r'\s+') for n in names)
     first = [m.start() for m in re.finditer(r'^Economy$', t, re.M)][-1]
+    # Where the map of the pond was, the name of its file is left.
+    t = t.replace('\nwalden_pond_map\n', '\n')
     return chapters(t[first:], r'^Economy$', r'^THE END', rf'^({pattern})$', lambda m: re.sub(r'\s+', ' ', m[1]))
 
 
