@@ -33,7 +33,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   frame.matrix.copy(rest);
   scene.add(frame);
   const picks = pickable({
-    frame, support: 'ledge', camera, stock, leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
+    frame, surface: there.surface, support: 'ledge', camera, stock, leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
     table: { at: inwards.clone().multiply(new THREE.Matrix4().makeTranslation(TABLE)), piles: [[-0.19, 0.09], [0.055, 0.09], [-0.07, -0.1]] },
     lit: (m, also) => { m.onBeforeCompile = (shader) => { also?.(shader); there.byPage(shader); }; m.customProgramCacheKey = () => `${m.name} at the beach`; return m; },
   });

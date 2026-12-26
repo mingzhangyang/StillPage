@@ -59,7 +59,7 @@ export interface Stage {
   /** Where to stand to take a book; null if it can be had from here. */
   standFor: (k: Pick, neck: THREE.Vector3, seated: boolean) => THREE.Vector2 | null;
   /** Everything that moves by itself goes on by `dt` seconds. Without this, or if it answers false, nothing does. */
-  live?: (dt: number, neck: THREE.Vector3, afoot: boolean) => boolean;
+  live?: (dt: number, neck: THREE.Vector3, afoot: boolean, over: boolean) => boolean;
   /** Waves that will break within the next seconds, each told only once. */
   waves?: (seconds: number, neck: THREE.Vector3) => Breaker[];
   /** The bottle has been thrown back; the sea will bring another. */

@@ -187,7 +187,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
       if (stage.picks.tick(dt)) moving = true;
       if (dawning(dt)) moving = true;
       if (stage.picks.stirred) renderer.shadowMap.needsUpdate = true;
-      alive = stage.live?.(dt, walker.neck, !walker.seated) ?? false;
+      alive = stage.live?.(dt, walker.neck, !walker.seated, walker.overBook) ?? false;
     }
     layText();
     render(!moving);
@@ -298,7 +298,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   await built.prepare();
   stage = built;
   busy = false;
-  built.live?.(0, walker.neck, false);
+  built.live?.(0, walker.neck, false, walker.overBook);
   render(false);
   watchContext(canvas, signal);
   wake();

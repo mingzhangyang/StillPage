@@ -82,7 +82,7 @@ export function heavens(renderer: THREE.WebGLRenderer) {
   let around: THREE.WebGLRenderTarget | null = null;
 
   return {
-    now,
+    now, cloud: own.cloud,
     /** Before the hour is set: which one it is, for all that is not worked out. */
     set(hour: number): void {
       const sun = sunAt(hour), moon = moonAt(hour);

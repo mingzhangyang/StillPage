@@ -147,12 +147,13 @@ export function heavens(renderer: THREE.WebGLRenderer, clouds: THREE.Texture, ca
     /** Light from all of the sky together on level ground. */
     skyLight: { value: new THREE.Vector3() },
     pageLight: { value: new THREE.Vector3() },
+    sand: { value: new THREE.Vector3() }, sea: { value: new THREE.Vector3() },
     haze: { value: new THREE.Vector4() },
     night: { value: 0 },
   };
   const own = {
     clouds: { value: clouds }, drift: { value: 0.03 }, onClouds: { value: new THREE.Vector3() }, moonOnClouds: { value: new THREE.Vector3() },
-    above: { value: new THREE.Vector3() }, moonShare: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sunShare: { value: SUN }, sand: { value: new THREE.Vector3() }, sea: { value: new THREE.Vector3() },
+    above: { value: new THREE.Vector3() }, moonShare: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, sunShare: { value: SUN },
   };
   const uniforms = { ...now, ...own };
 
@@ -304,8 +305,8 @@ export function heavens(renderer: THREE.WebGLRenderer, clouds: THREE.Texture, ca
       exposure = Math.min(7, along(SEEN, much) / much);
       now.pageLight.value.set(1, 0.97, 0.9).lerp(falls.divideScalar(much), much < 0.1 ? 0.42 : 0.24).multiplyScalar(along(PAGE, much) / exposure);
       const level = now.light.value.clone().multiplyScalar(Math.max(now.lightWay.value.y, 0)).add(now.skyLight.value).divideScalar(Math.PI);
-      own.sand.value.set(0.5, 0.42, 0.32).multiply(level);
-      own.sea.value.set(0.02, 0.07, 0.085).multiply(level).addScaledVector(overhead, 0.12);
+      now.sand.value.set(0.5, 0.42, 0.32).multiply(level);
+      now.sea.value.set(0.02, 0.07, 0.085).multiply(level).addScaledVector(overhead, 0.12);
       run(round, whole);
     },
     /** What falls on everything from all round. */

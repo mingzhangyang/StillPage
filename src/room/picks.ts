@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bindings, BOARD, bookShape, dressBooks, fit, HAN, type Layout, LATIN, type library, type Volume } from './books';
+import { bookContact } from './contact';
 import { INK_GAP, openBook, PAPER_Y } from './furniture';
 import { looseLeaf } from './leaf';
 import type { Sheet } from './text';
@@ -131,6 +132,8 @@ function drawCover(c: CanvasRenderingContext2D, p: Volume, isNotebook: boolean):
 interface Tools {
   /** Holds the books; what it calls its origin is where the open one lies. */
   frame: THREE.Object3D;
+  /** The surface directly under the covers. */
+  surface: THREE.MeshStandardMaterial;
   /** What the marker falls onto at the foot of the book. */
   support?: 'desk' | 'mat' | 'ledge';
   /** Where closed books are piled, seen from there: two piles, and the notebook. The desk itself if left out. */
@@ -150,10 +153,11 @@ interface Tools {
   print: (volume: Volume) => Print;
 }
 
-export function pickable({ frame, support = 'desk', table, marked = false, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
+export function pickable({ frame, surface, support = 'desk', table, marked = false, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
   const list: Pick[] = [];
   frame.updateMatrixWorld(true);
   const inwards = frame.matrixWorld.clone().invert();
+  const contact = bookContact(surface, inwards);
   const level = new THREE.Quaternion().setFromRotationMatrix(table?.at ?? new THREE.Matrix4());
   const within = ({ p, q }: Pose, from: THREE.Matrix4): Pose => {
     const to = { p: V(0, 0, 0), q: new THREE.Quaternion() };
@@ -282,6 +286,7 @@ export function pickable({ frame, support = 'desk', table, marked = false, camer
     if (!opened) return;
     const { size } = opened;
     const h = size.x / 2;
+    contact(size, fold);
     hinge.position.y = h;
     hinge.rotation.z = -Math.PI * fold;
     stack(fraction);
@@ -578,6 +583,11 @@ export function pickable({ frame, support = 'desk', table, marked = false, camer
     spread.visible = true;
     await turnTo(0, 1000);
   };
+  const hide = () => {
+    spread.visible = false;
+    opened = null;
+    contact(null);
+  };
   const shut = async () => {
     const k = opened!;
     still();
@@ -586,8 +596,7 @@ export function pickable({ frame, support = 'desk', table, marked = false, camer
     k.p.copy(p);
     k.q.copy(q);
     k.where = 'desk';
-    spread.visible = false;
-    opened = null;
+    hide();
     write(k);
     return k;
   };
@@ -598,7 +607,7 @@ export function pickable({ frame, support = 'desk', table, marked = false, camer
       books.setMatrixAt(k.index, NOWHERE);
       markers.setMatrixAt(k.index, NOWHERE);
       for (const pile of piles) if (pile.includes(k)) pile.splice(pile.indexOf(k), 1);
-      if (opened === k) { opened = null; spread.visible = false; }
+      if (opened === k) hide();
     }
     list.length = looks.length = Math.min(list.length, from);
     books.instanceMatrix.needsUpdate = markers.instanceMatrix.needsUpdate = shadows = true;
@@ -627,8 +636,7 @@ export function pickable({ frame, support = 'desk', table, marked = false, camer
     makeRoom(gone: Pick[]) {
       const old = opened;
       still();
-      spread.visible = false;
-      opened = null;
+      hide();
       for (const k of gone) {
         for (const pile of piles) if (pile.includes(k)) pile.splice(pile.indexOf(k), 1);
         rest(k, 'shelf');

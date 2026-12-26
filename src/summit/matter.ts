@@ -49,7 +49,7 @@ float soft(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
 
 export interface Pictures { granite: THREE.Texture; graniteRelief: THREE.Texture; turf: THREE.Texture; turfRelief: THREE.Texture; growth: THREE.Texture; bark: THREE.Texture; barkRelief: THREE.Texture; planks: THREE.Texture }
 
-export function matters({ now }: Heavens, pics: Pictures) {
+export function matters({ now, cloud }: Heavens, pics: Pictures) {
   const rocky = { granite: { value: pics.granite }, graniteRelief: { value: pics.graniteRelief }, turf: { value: pics.turf }, turfRelief: { value: pics.turfRelief } };
   /** Rock, with turf and lichen on it as far as `green` (a GLSL float) allows. `tone` changes its colour. */
   const rock = (name: string, green: string, tone = 'vec3(1.0)', more: Partial<Change> = {}) => change(new THREE.MeshStandardMaterial({ roughness: 0.93 }), {
@@ -88,8 +88,11 @@ export function matters({ now }: Heavens, pics: Pictures) {
         }
         ${more.fragment?.map_fragment ?? ''}
         diffuseColor.rgb = c;`,
+      // Exposed grains catch the sky. Turf, lichen and distant rock stay matte.
+      roughnessmap_fragment: `float mineral = smoothstep(0.28, 0.78, h0) * (1.0 - green) * (1.0 - crust) * (1.0 - far0);
+        roughnessFactor -= mineral * 0.26;`,
       normal_fragment_maps: 'normal = normalize(mat3(viewMatrix) * normalize(f + bumped));',
-      aomap_fragment: `reflectedLight.indirectDiffuse *= 0.35 + 0.65 * hollow0; reflectedLight.indirectSpecular *= 0.3 * hollow0; reflectedLight.directDiffuse *= 0.72 + 0.28 * hollow0; ${more.fragment?.aomap_fragment ?? ''}`,
+      aomap_fragment: `reflectedLight.indirectDiffuse *= 0.35 + 0.65 * hollow0; reflectedLight.indirectSpecular *= (0.3 + 0.45 * mineral) * hollow0; reflectedLight.directDiffuse *= 0.72 + 0.28 * hollow0; ${more.fragment?.aomap_fragment ?? ''}`,
     },
   });
   /** Cut-outs from the sheet of what grows; they move in the wind. `through`: how much light comes out on the far side. */
@@ -133,10 +136,10 @@ export function matters({ now }: Heavens, pics: Pictures) {
   };
   /** Wood, as the joiner leaves it: every piece has its own colour and grain, and has gone grey its own way. */
   const timber = change(new THREE.MeshStandardMaterial({ roughness: 0.74 }), {
-    name: 'timber', uniforms: { planks: { value: pics.planks } },
+    name: 'timber', uniforms: { cloud, planks: { value: pics.planks } },
     vertex: { ...WORLDLY, common: `${WORLDLY.common} attribute vec3 tint; attribute vec4 look; attribute float shade; varying vec3 vTint, vGrain; varying vec4 vLook;`, begin_vertex: 'vTint = tint; vLook = look; vGrain = vec3(uv, shade);' },
     fragment: {
-      common: `varying vec3 vWorld; varying vec3 vFacing; varying vec3 vTint, vGrain; varying vec4 vLook; uniform sampler2D planks; ${NOISE}`,
+      common: `varying vec3 vWorld; varying vec3 vFacing; varying vec3 vTint, vGrain; varying vec4 vLook; uniform sampler2D planks; uniform vec3 cloud; ${NOISE}`,
       map_fragment: `
         vec3 c = vTint * vTint, f = normalize(vFacing); float seed = vLook.x, spots = soft(vWorld * 3.1) * 0.6 + soft(vWorld * 13.0) * 0.4;
         vec2 q = vec2(vGrain.x * 0.8 + seed * 17.0, vGrain.y * 1.6 + seed * 5.3);
@@ -147,6 +150,8 @@ export function matters({ now }: Heavens, pics: Pictures) {
         c = mix(c, vec3(dot(c, vec3(0.38, 0.4, 0.22))) * vec3(1.2, 1.14, 1.05), grey);
         c = mix(c, vec3(0.05, 0.062, 0.022) * (0.6 + 0.9 * spots), vLook.z * smoothstep(0.45, 0.66, spots * 0.75 + f.y * 0.25));
         diffuseColor.rgb = c;`,
+      // The white cloud deck lights the underside of the eaves, even behind a beam.
+      lights_fragment_end: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * cloud * (0.08 + 0.28 * max(-f.y, 0.0));',
       aomap_fragment: 'reflectedLight.indirectDiffuse *= vGrain.z; reflectedLight.indirectSpecular *= vGrain.z * 0.7;',
     },
   });

@@ -159,6 +159,13 @@ vec3 skyOn(vec3 p, vec3 n) {
   // Thrown back by the ground, and green by the leaves.
   vec3 below = (sunLight * 0.05 * open + skyLight * 0.22) * vec3(1.0, 0.93, 0.62);
   vec3 leaves = (sunLight * 0.022 + skyLight * 0.1) * vec3(0.85, 1.0, 0.5) * (1.0 - open);
+  // In deep shade, the clearing throws light sideways under the crowns.
+  // Paper has its own exposure, matched to the overhead light.
+  #ifndef READING
+    float facing = max(0.0, dot(n, vec3(0.48, 0.32, -0.82)));
+    vec3 bounce = skyLight * 0.36 + sunLight * sunWay.y * vec3(0.068, 0.056, 0.039);
+    leaves += bounce * (1.0 - open) * (0.43 + 0.57 * facing);
+  #endif
   return above * mix(0.25, 1.0, up) + below * (1.0 - up) + leaves;
 }
 /** Lamplight arriving at p, on a surface facing n that lets a little round its edges. */

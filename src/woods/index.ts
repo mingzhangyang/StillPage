@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
 import { pickable } from '../room/picks';
-import { picture } from '../room/picture';
+import { Exposure, picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { air, lit } from './air';
 import { cabin, CASE, CHIMNEY, FRAME, HOOK, PANES, toWorld } from './cabin';
@@ -73,9 +73,10 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   frame.matrix.copy(rest);
   world.add(frame);
   const picks = pickable({
-    frame, camera, stock, leather: pics.leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
+    frame, surface: laid.surface, camera, stock, leather: pics.leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
     table: { at: new THREE.Matrix4(), piles: [[-0.545, 0.14], [0.545, 0.14], [0.27, -0.27]] },
     lit: (m, also) => lit(now, m, (shader) => {
+      shader.defines = { ...shader.defines, READING: '' };
       also?.(shader);
       // On paper, the play of light and shade is only hinted at: the eye is to rest there.
       shader.fragmentShader = shader.fragmentShader.replace('sunAt(vWorld, worldN) *', 'mix(0.42, sunAt(vWorld, worldN), smoothstep(0.5, 1.5, length(vWorld)) * 0.7 + 0.3) *');
@@ -113,7 +114,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   };
 
   /* The eye gets used to what it looks at: the page by the lantern, or the woods. */
-  let used = 1, close = 1, over = true;
+  const eye = new Exposure();
   const page = () => {
     const { sun, sky, exposure } = light.hour;
     const up = now.sunWay.value.y, open = openAt(0, 0);
@@ -159,8 +160,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       renderer.setRenderTarget(null);
       return woods;
     },
-    before(bent) {
-      over = bent;
+    before() {
       camera.getWorldDirection(ahead);
       ahead.y = 0;
       ahead.normalize();
@@ -173,7 +173,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       anew = false;
       const night = THREE.MathUtils.smoothstep(light.hour.lamps, 0.75, 1) * THREE.MathUtils.smoothstep(light.hour.exposure, 1.3, 2.6);
       stirring.at(night, renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-      see.take(light.hour.exposure * 1.55 * used, close);
+      see.take(light.hour.exposure * 1.55 * eye.gain, eye.close);
     },
     shelve(mine, noted) {
       picks.forget(books.length);
@@ -213,7 +213,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       const [bx] = toCabin(at.x, at.z);
       return new THREE.Vector2(...fromCabin(THREE.MathUtils.clamp(bx, CASE.x - 0.4, CASE.x + 0.3), CABIN.deep + CABIN.porch - 0.74));
     },
-    live(dt) {
+    live(dt, _neck, _afoot, over) {
       const still = calm();
       if (!still) {
         clock += dt;
@@ -221,11 +221,8 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
         flames();
       }
       laid.live(dt, camera, still);
-      const k = still || !dt ? 1 : 1 - Math.exp(-dt * 3.2), want = over ? page() : shaded();
-      const settled = Math.abs(want - used) < 0.003 && Math.abs(+over - close) < 0.003;
-      used += (want - used) * k;
-      close += (+over - close) * (k < 1 ? 1 - Math.exp(-dt * 10) : 1);
-      return !still || !settled;
+      eye.adapt(over, over ? page() : shaded(), still ? 0 : dt);
+      return !still;
     },
   };
 }

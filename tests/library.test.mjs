@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
-import { Matrix4, PerspectiveCamera, Vector3, Vector4 } from 'three';
+import { Matrix4, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Vector3, Vector4 } from 'three';
 
 let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
 /** The parts of every book. */
@@ -336,6 +336,36 @@ test('paper moves from right to left by character position, including across par
       const thinnest = pageHeight(t, h) - width * t * Math.sin(tiltOf(size, 0));
       assert.ok(thinnest > BOARD, id);
     }
+  }
+});
+
+test('contact follows the covers on a flat or leaning rest and clears when the book leaves', async () => {
+  const { bookContact } = await vite.ssrLoadModule('/src/room/contact.ts');
+  for (const slope of [0, 50 * Math.PI / 180]) {
+    const rest = new Matrix4().makeRotationX(slope).setPosition(0, 0.72, 0);
+    const wood = new MeshStandardMaterial();
+    wood.onBeforeCompile = function (s) { s.uniforms.grain = { value: this.roughness }; };
+    const original = wood.customProgramCacheKey();
+    const contact = bookContact(wood, rest.clone().invert());
+    assert.notEqual(original, wood.customProgramCacheKey());
+    const shader = { ...ShaderLib.standard, uniforms: {} };
+    wood.onBeforeCompile(shader);
+    const { cover, toDesk, grain } = shader.uniforms;
+    assert.equal(grain.value, wood.roughness);
+    assert.match(shader.fragmentShader, /reflectedLight\.indirectDiffuse \*=/);
+    assert.match(shader.fragmentShader, /reflectedLight\.indirectSpecular \*=/);
+    assert.equal(cover.value.x, 0);
+    const size = new Vector3(0.038, 0.28, 0.19);
+    contact(size);
+    const edge = new Vector3(size.z, 0, size.y / 2).applyMatrix4(rest).applyMatrix4(toDesk.value);
+    assert.ok(edge.distanceTo(new Vector3(cover.value.x, 0, cover.value.y)) < 1e-8);
+    assert.equal(cover.value.z, 1);
+    contact(size, 0.08);
+    assert.ok(cover.value.z > 0 && cover.value.z < 1);
+    contact(size, 1);
+    assert.deepEqual(cover.value.toArray(), [size.z, size.y / 2, 0]);
+    contact(null);
+    assert.equal(cover.value.length(), 0);
   }
 });
 
@@ -704,6 +734,28 @@ test('the light changes little by little all day, and the shorter way round the 
   near(between(6.8, 22, 0.5), 2.4);
   near(between(9.5, 17.2, 0.5), 13.35);
   near(between(17.2, 17.2, 1), 17.2);
+});
+
+test('exposure settles in one frame with reduced motion and at the same rate at different frame rates', async () => {
+  const { Exposure } = await vite.ssrLoadModule('/src/room/picture.ts');
+  const eye = new Exposure();
+  eye.adapt(false, 1.2, 0);
+  assert.deepEqual([eye.close, eye.gain], [0, 1.2]);
+  eye.adapt(true, 0.65, 0);
+  assert.deepEqual([eye.close, eye.gain], [1, 0.65]);
+
+  const samples = [24, 60, 120].map(hz => {
+    const looking = new Exposure();
+    looking.adapt(true, 0.65, 0);
+    for (let i = 0; i < hz / 4; i++) looking.adapt(false, 1.2, 1 / hz);
+    assert.ok(looking.gain > 0.65 && looking.gain < 1.2);
+    assert.ok(looking.close > 0 && looking.close < 1);
+    return looking;
+  });
+  for (const { close, gain } of samples) {
+    assert.ok(Math.abs(close - samples[0].close) < 1e-10);
+    assert.ok(Math.abs(gain - samples[0].gain) < 1e-10);
+  }
 });
 
 test('the sun comes in through the windows, but never onto the desk', () => {

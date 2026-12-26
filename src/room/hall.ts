@@ -68,7 +68,7 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   const plain = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   const std = (o: THREE.MeshStandardMaterialParameters) => lit(plain(o));
   // The relief of its grain is stored six times too steep, and only across: see scripts/grain.py.
-  const deskWood = std({ map: deskMap, normalMap: deskNormal, normalScale: new THREE.Vector2(1 / 6, 0), roughnessMap: deskRough, color: '#e8dccf' });
+  const deskWood = light.desk(plain({ name: 'oak', map: deskMap, normalMap: deskNormal, normalScale: new THREE.Vector2(0.8 / 6, 0), roughnessMap: deskRough, color: '#e8dccf' }));
   const darkWood = std({ map: wood, normalMap: woodNormal, roughness: 0.5, color: '#b3a08d' });
   lit(brass);
 
@@ -183,7 +183,8 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   add(board([1.9, 0.038, 0.98], [0, -0.019, -0.13], 0.95, true), deskWood, true);
   add(board([1.8, 0.12, 0.88], [0, -0.098, -0.13], 0.95, true), deskWood, true);
   for (const x of [-0.86, 0.86]) for (const z of [-0.53, 0.27]) add(board([0.07, 0.62, 0.07], [x, -0.46, z], 0.95, true), deskWood, true);
-  add(board([0.62, 0.003, 0.42], [0, 0.0015, 0], 0.22), std({ color: '#173024', normalMap: leather, roughness: 0.62 }));
+  const mat = std({ color: '#173024', normalMap: leather, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.72 });
+  add(board([0.62, 0.003, 0.42], [0, 0.0015, 0], 0.22), mat);
   const once = new Set<THREE.Material>();
   const relight = (o: THREE.Object3D) => o.traverse((m) => {
     if (!(m instanceof THREE.Mesh) || once.has(m.material)) return;
@@ -230,7 +231,7 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   const binding = new THREE.MeshStandardMaterial();
   lit(binding, dressBooks(binding, stock, leather));
   const shapes = [bookShape(false), bookShape(true)];
-  const picks = pickable({ frame: scene, support: 'mat', camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print, marked: true });
+  const picks = pickable({ frame: scene, surface: mat, support: 'mat', camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print, marked: true });
   const chunks: Chunk[] = [];
   const shelves: THREE.BufferGeometry[] = [];
   /** Rows that make way for the reader's own books: where each starts, and what usually stands there. */

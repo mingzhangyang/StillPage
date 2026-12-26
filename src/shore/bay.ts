@@ -39,7 +39,7 @@ export async function bay(renderer: THREE.WebGLRenderer, calm: boolean) {
   const yonder = far(m, foam, trodden);
   const steps = prints(now.lightWay);
   const place = camp(m, { teak, linen }, now.clock);
-  scene.add(sky.dome, water.mesh, sand(m, { sand: grains, grain, ripple, trodden }, [...campFootings, ...footings]), trees.group, yonder.group, lying.group, lying.flock, lying.bottle, steps.mesh, place);
+  scene.add(sky.dome, water.mesh, sand(m, { sand: grains, grain, ripple, trodden }, [...campFootings, ...footings]), trees.group, yonder.group, lying.group, lying.flock, lying.bottle, steps.mesh, place.group);
   scene.add(grass(m, 1900, () => {
     const x = chance(-75, 75), z = chance(-14, 40), land = -outAt(x, z);
     return land > 15 + 3 * Math.sin(x * 0.4) + 2 * Math.sin(x * 1.1) && land < 46 && Math.sin(x * 0.7 + z * 0.4) * Math.sin(z * 0.6 - x * 0.3) + 0.25 * Math.sin(x * 2.3) * Math.sin(z * 1.9) > 0.05 ? [x, z] : null;
@@ -102,7 +102,7 @@ export async function bay(renderer: THREE.WebGLRenderer, calm: boolean) {
   };
 
   return {
-    scene, now, steps, bottle: lying.bottle, wash: lying.wash, lantern: lying.lantern,
+    scene, now, surface: place.surface, steps, bottle: lying.bottle, wash: lying.wash, lantern: lying.lantern,
     /** How the camera must see it at this hour. */
     exposure: () => sky.exposure,
     /** `all`: with everything that mirrors it, which takes a moment. */

@@ -20,6 +20,18 @@ export interface Veil {
   /** Things stand dark before something bright, or bright before something dark: smooth the steps along their edges. */
   edges?: boolean;
 }
+/** Looking up changes the contrast faster than the eye adjusts to the light.
+ * With reduced motion or on the first frame the new view is already at rest. */
+export class Exposure {
+  gain = 1;
+  close = 1;
+
+  adapt(over: boolean, target: number, dt: number): void {
+    this.gain = dt ? THREE.MathUtils.damp(this.gain, target, 3.2, dt) : target;
+    this.close = dt ? THREE.MathUtils.damp(this.close, +over, 10, dt) : +over;
+  }
+}
+
 export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.PerspectiveCamera, veil: Veil) {
   const half16 = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false };
   const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
@@ -51,25 +63,28 @@ export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camer
         /* Corners: how much of what is round a point stands above it. */
         float hollow = 0.0;
         if (z < 0.99999 && span < 45.0) {
-          vec2 e = 2.0 / size;
           float zr = texelFetch(depth, min(dot0 + ivec2(1, 0), ivec2(size) - 1), 0).r, zl = texelFetch(depth, max(dot0 - ivec2(1, 0), ivec2(0)), 0).r;
           float zu = texelFetch(depth, min(dot0 + ivec2(0, 1), ivec2(size) - 1), 0).r, zd = texelFetch(depth, max(dot0 - ivec2(0, 1), ivec2(0)), 0).r;
           vec2 one = 1.0 / size;
           vec3 dx = abs(zr - z) < abs(zl - z) ? placeOf(uv + vec2(one.x, 0.0), zr) - p : p - placeOf(uv - vec2(one.x, 0.0), zl);
           vec3 dy = abs(zu - z) < abs(zd - z) ? placeOf(uv + vec2(0.0, one.y), zu) - p : p - placeOf(uv - vec2(0.0, one.y), zd);
-          vec3 n = normalize(cross(dx, dy));
+          vec3 n = cross(dx, dy);
+          n /= max(length(n), 1e-12);
           float reach = clamp(span * 0.09, 0.09, 0.8);
           float r = min(reach / span * tall, 0.16);
           float turn = g * 6.2831853, seen = 0.0;
           for (int i = 0; i < 9; i++) {
             float k = (float(i) + 0.5 + 0.5 * g) / 9.5, a = turn + float(i) * 2.399963;
-            vec2 q = uv + vec2(cos(a) * size.y / size.x, sin(a)) * r * k;
-            if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) continue;
-            vec3 o = placeOf(q, textureLod(depth, q, 0.0).r) - p;
-            float l = length(o);
-            seen += max(0.0, dot(o, n) / l - 0.12) * smoothstep(reach * 1.6, reach * 0.5, l);
+            // Spend more of the nine taps close to contact. Reconstruct at the centre
+            // of the actual depth texel so sloping surfaces do not shade themselves.
+            float radius = max(1.5, r * size.y * mix(k * k, k, 0.4));
+            ivec2 at = dot0 + ivec2(round(vec2(cos(a), sin(a)) * radius));
+            if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(size)))) continue;
+            vec3 o = placeOf((vec2(at) + 0.5) / size, texelFetch(depth, at, 0).r) - p;
+            float l = max(length(o), 1e-6);
+            seen += max(0.0, dot(o, n) / l - 0.12) * (1.0 - smoothstep(reach * 0.5, reach * 1.6, l));
           }
-          hollow = clamp(seen / 9.0 * 2.1, 0.0, 1.0) * smoothstep(45.0, 25.0, span);
+          hollow = min(seen / 9.0 * 1.85, 0.65) * (1.0 - smoothstep(25.0, 45.0, span));
         }
         corner = vec4(1.0 - hollow, 0.0, 0.0, 1.0);
       }`,
@@ -121,15 +136,17 @@ export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camer
       in vec2 vUv; out vec4 colour;
       uniform sampler2D light, corner, glow; uniform float exposure, close; ${LENS}
       // AgX, after Troy Sobotka, in the fit by Benjamin Wrensch; with a little more bite.
-      vec3 tone(vec3 c) {
+      vec3 tone(vec3 c, float nearby) {
         const mat3 into = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051, 0.0784335999999992, 0.878468636469772, 0.0784336, 0.0792237451477643, 0.0791661274605434, 0.879142973793104);
         const mat3 back = mat3(1.19687900512017, -0.0528968517574562, -0.0529716355144438, -0.0980208811401368, 1.15190312990417, -0.0980434501171241, -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
         c = clamp((log2(max(into * c, vec3(1e-10))) + 12.47393) / 16.5, 0.0, 1.0);
         vec3 x2 = c * c, x4 = x2 * x2;
         c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-        c = pow(max(c, vec3(0.0)), vec3(1.2));
+        // A gentler toe in nearby shade. Keep the curve over the page and in the sky.
+        float shade = nearby * (1.0 - close) * (1.0 - smoothstep(0.08, 0.47, dot(c, vec3(0.2126, 0.7152, 0.0722))));
+        c = pow(max(c, vec3(0.0)), vec3(1.2 - 0.24 * shade));
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        return pow(max(back * max(l + (c - l) * 1.3, vec3(0.0)), vec3(0.0)), vec3(2.2));
+        return pow(max(back * max(l + (c - l) * (1.3 - 0.24 * shade), vec3(0.0)), vec3(0.0)), vec3(2.2));
       }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
@@ -152,7 +169,7 @@ export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camer
         c *= exposure * (1.0 - 0.42 * dot(e, e));
         // Over a page: black ink on paper that stays as light as it is.
         c = mix(c, c * pow(clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)) / 0.62, 0.02, 1.3), 0.55), close);
-        c = tone(c);
+        c = tone(c, 1.0 - smoothstep(15.0, 45.0, here));
         c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
         colour = vec4(c + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0, 1.0);
       }`,
