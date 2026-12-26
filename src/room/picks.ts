@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { bindings, bookShape, dressBooks, fit, HAN, type Layout, LATIN, type library, type Volume } from './books';
-import { openBook, PAGE, PAPER_Y } from './furniture';
+import { bindings, BOARD, bookShape, dressBooks, fit, HAN, type Layout, LATIN, type library, type Volume } from './books';
+import { INK_GAP, openBook, PAPER_Y } from './furniture';
 import { looseLeaf } from './leaf';
 import type { Sheet } from './text';
 
@@ -22,12 +22,17 @@ export interface Pick extends Pose {
 interface Move { pick: Pick; from: Pose; to: () => Pose; slide?: THREE.Vector3; back?: boolean; lift: number; ms: number; t: number; done: () => void }
 
 const DESK_Y = 0.003;
+export interface Print { canvas: HTMLCanvasElement; fraction: number }
 /** Where the two pages of an open book of this size lie. */
-export const sheetOf = (size: THREE.Vector3): Sheet => ({
+export const sheetOf = (size: THREE.Vector3, tilt = 0): Sheet => ({
   width: (size.z - 0.003) * 2,
   height: size.y - 0.007,
-  y: DESK_Y + (PAPER_Y + 0.0006) * (size.x / 2 / PAPER_Y),
+  y: DESK_Y + size.x / 2 + INK_GAP, tilt,
 });
+
+/** The sewing keeps some of the paper on either side even at the very first and last pages. */
+export const tiltOf = (size: THREE.Vector3, fraction: number) =>
+  Math.asin((1 - 2 * fraction) * 0.66 * (size.x / 2 - BOARD) / (size.z - 0.003));
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const basis = (x: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
@@ -126,6 +131,8 @@ function drawCover(c: CanvasRenderingContext2D, p: Volume, isNotebook: boolean):
 interface Tools {
   /** Holds the books; what it calls its origin is where the open one lies. */
   frame: THREE.Object3D;
+  /** What the marker falls onto at the foot of the book. */
+  support?: 'desk' | 'mat' | 'ledge';
   /** Where closed books are piled, seen from there: two piles, and the notebook. The desk itself if left out. */
   table?: { at: THREE.Matrix4; piles: [number, number][] };
   /** A silk marker hangs out of every book that is at home. */
@@ -140,10 +147,10 @@ interface Tools {
   /** Has a place of its own on the desk, on none of the piles. */
   notebook: Volume;
   /** What a book shows when it is opened. */
-  print: (volume: Volume) => HTMLCanvasElement;
+  print: (volume: Volume) => Print;
 }
 
-export function pickable({ frame, table, marked = false, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
+export function pickable({ frame, support = 'desk', table, marked = false, camera, stock, leather, lit, anisotropy, room, notebook, print }: Tools) {
   const list: Pick[] = [];
   frame.updateMatrixWorld(true);
   const inwards = frame.matrixWorld.clone().invert();
@@ -211,8 +218,7 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
   /* The one open book: its left half turns about the spine. */
   const spread = new THREE.Group();
   const hinge = new THREE.Group();
-  const { left, right, ribbon } = openBook();
-  right.add(ribbon);
+  const { left, right, paper, shape } = openBook(support);
   const seen = new Set<THREE.Material>();
   for (const o of [...left.children, ...right.children]) {
     const m = (o as THREE.Mesh).material as THREE.Material;
@@ -221,19 +227,20 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
   }
   /** What is printed: on the left-hand and the right-hand page, and on the leaf between them, whose sides are a right-hand page and the left-hand one after it. */
   const print4 = [THREE.FrontSide, THREE.FrontSide, THREE.FrontSide, THREE.BackSide].map((side) => lit(new THREE.MeshStandardMaterial({ name: 'type', transparent: true, roughness: 0.95, side, map: new THREE.Texture() })));
-  [left, right].forEach((half, i) => {
-    const g = new THREE.PlaneGeometry(PAGE.width, PAGE.height).rotateX(-Math.PI / 2).translate((i - 0.5) * PAGE.width, PAPER_Y + 0.0006, 0);
+  const inkFaces = [left, right].map((half, i) => {
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(i - 0.5, 0, 0);
     const uv = g.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / 2);
     const words = new THREE.Mesh(g, print4[i]);
     words.receiveShadow = true;
     half.add(words);
+    return words;
   });
   const front = instanced(bookShape(true, true, 'front'), 1);
   const back = instanced(bookShape(true, true, 'back'), 1);
   const spine = instanced(bookShape(true, true, 'spine'), 1);
   hinge.add(left, front);
-  const loose = looseLeaf(lit(((left.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).clone()), print4[2], print4[3]);
+  const loose = looseLeaf(lit(paper.clone()), print4[2], print4[3]);
   spread.add(hinge, right, back, spine, loose.group);
   spread.position.y = DESK_Y;
   spread.visible = false;
@@ -252,30 +259,47 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
 
   let fold = 1; // 1 closed … 0 open
   let opened: Pick | null = null;
+  let fraction = 0.5, tilt = 0;
+  const stack = (to: number) => {
+    fraction = to;
+    if (!opened) return;
+    const { size } = opened;
+    const { width, height } = sheetOf(size);
+    const h = size.x / 2, pivot = h + INK_GAP;
+    tilt = tiltOf(size, to) * (1 - fold);
+    shape(width / 2, height, h, tilt);
+    for (const face of inkFaces) {
+      face.scale.set(width / 2, 1, height);
+      face.position.y = pivot;
+      face.rotation.z = tilt;
+    }
+    // The loose leaf is measured from the foot of the book. Rotate about the ink.
+    loose.group.rotation.z = tilt;
+    loose.group.position.set(pivot * Math.sin(tilt), pivot * (1 - Math.cos(tilt)), 0);
+    shadows = true;
+  };
   const bend = () => {
     if (!opened) return;
     const { size } = opened;
     const h = size.x / 2;
     hinge.position.y = h;
     hinge.rotation.z = -Math.PI * fold;
+    stack(fraction);
     const closed = new THREE.Matrix4().compose(V(0, h, size.y / 2), CLOSED, V(1, 1, 1));
     back.setMatrixAt(0, closed);
     // Undo the turn of the hinge for the closed position.
     front.setMatrixAt(0, new THREE.Matrix4().makeRotationZ(Math.PI).multiply(new THREE.Matrix4().makeTranslation(0, -h, 0)).multiply(closed));
     const drop = 1 - fold;
-    spine.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, h - (h - 0.0035) * drop, 0)
-      .multiply(new THREE.Matrix4().makeRotationZ((Math.PI / 2) * drop)).multiply(new THREE.Matrix4().makeTranslation(0, -h, 0)).multiply(closed));
-    spine.visible = fold > 0.02;
+    // Flatten the round back into the gap between the boards as the book opens.
+    spine.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, h * fold + 0.0002 * drop, 0)
+      .multiply(new THREE.Matrix4().makeRotationZ((Math.PI / 2) * drop)).multiply(new THREE.Matrix4().makeTranslation(0, -h, 0)).multiply(closed)
+      .scale(V(fold + 0.011 / size.x * drop, 1, fold + 0.45 * drop)));
     for (const m of [front, back, spine]) m.instanceMatrix.needsUpdate = true;
   };
   const show = (k: Pick) => {
     opened = k;
-    const s = V((k.size.z - 0.003) / PAGE.width, k.size.x / 2 / PAPER_Y, (k.size.y - 0.007) / PAGE.height);
-    left.scale.copy(s);
-    right.scale.copy(s);
     left.position.y = -k.size.x / 2;
     for (const m of [front, back, spine]) dress(m, 0, k);
-    bend();
   };
   let printed = new THREE.Texture();
   const onPaper = (words: HTMLCanvasElement) => {
@@ -285,15 +309,16 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
     return map;
   };
   /** Print the open book anew, when it is opened or the size of the type changes. */
-  const setType = (words: HTMLCanvasElement) => {
+  const setType = ({ canvas, fraction }: Print) => {
     still();
+    stack(fraction);
     printed.dispose();
-    printed = onPaper(words);
+    printed = onPaper(canvas);
     for (const m of print4) m.map = printed;
   };
 
   /* A leaf of it, turned from one side to the other; and one whose corner lifts when a hand is near. */
-  let leaf: { by: 1 | -1; t: number; ms: number; lift: number; old: THREE.Texture; done: () => void } | null = null;
+  let leaf: { by: 1 | -1; t: number; ms: number; lift: number; from: number; to: number; old: THREE.Texture; done: () => void } | null = null;
   let near: -1 | 0 | 1 = 0; // the corner the hand is at: the left-hand one, none, or the right-hand one
   let raised: -1 | 0 | 1 = 0;
   let lift = 0;
@@ -304,8 +329,9 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
   /** The leaf has come down. */
   const land = () => {
     if (!leaf) return;
-    const { old, done } = leaf;
+    const { old, done, to } = leaf;
     leaf = null;
+    stack(to);
     loose.group.visible = false;
     for (const m of print4) m.map = printed;
     old.dispose();
@@ -317,12 +343,12 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
     loose.group.visible = false;
     raised = lift = 0;
   };
-  const turnLeaf = (by: 1 | -1, words: HTMLCanvasElement, ms: number) => new Promise<void>((done) => {
+  const turnLeaf = (by: 1 | -1, words: Print, ms: number) => new Promise<void>((done) => {
     if (quick) { setType(words); done(); return; }
     land();
-    leaf = { by, t: 0, ms, lift: raised === by ? lift : 0, old: printed, done };
+    leaf = { by, t: 0, ms, lift: raised === by ? lift : 0, from: fraction, to: words.fraction, old: printed, done };
     raised = lift = 0;
-    printed = onPaper(words);
+    printed = onPaper(words.canvas);
     // Whichever way it goes, the earlier pages are on the left and on the front of the leaf.
     const [earlier, later] = by > 0 ? [leaf.old, printed] : [printed, leaf.old];
     [earlier, later, earlier, later].forEach((map, i) => { print4[i].map = map; });
@@ -335,6 +361,7 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
     if (leaf) {
       leaf.t = Math.min(1, leaf.t + (dt * 1000) / leaf.ms);
       const s = (1 - Math.cos(Math.PI * Math.pow(leaf.t, 0.92))) / 2;
+      stack(THREE.MathUtils.lerp(leaf.from, leaf.to, s));
       bendLeaf(leaf.by > 0 ? s : 1 - s, leaf.lift * Math.max(0, 1 - s * 4));
       shadows = true;
       if (leaf.t === 1) land();
@@ -579,6 +606,7 @@ export function pickable({ frame, table, marked = false, camera, stock, leather,
   return {
     list, tick, add, forget, lay, take, giveBack, setType,
     get opened() { return opened; },
+    get tilt() { return tilt; },
     /** Whether the open book lies flat and still. */
     get flat() { return opened !== null && !turning && !leaf && fold === 0; },
     /** Turn a leaf, on (1) or back (-1), to pages that show these words, in so many milliseconds. */

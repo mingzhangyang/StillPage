@@ -1,7 +1,7 @@
 import { Matrix4, type PerspectiveCamera, Vector4 } from 'three';
 
 /** Both pages of an open book: how big, and how high above what it lies on. */
-export interface Sheet { width: number; height: number; y: number }
+export interface Sheet { width: number; height: number; y: number; tilt: number }
 
 const matrix = new Matrix4();
 const model = new Matrix4();
@@ -13,9 +13,11 @@ const centre = new Vector4();
  */
 export function placeText(el: HTMLElement, size: { width: number; height: number }, sheet: Sheet, camera: PerspectiveCamera, width: number, height: number, rest: Matrix4): void {
   // Element x runs right across the pages; element y runs towards the reader.
+  // The two halves share one plane, even with most of the leaves on one side.
+  const dx = Math.cos(sheet.tilt) * sheet.width, dy = Math.sin(sheet.tilt) * sheet.width;
   model.set(
-    sheet.width / size.width, 0, 0, -sheet.width / 2,
-    0, 0, 1, sheet.y,
+    dx / size.width, 0, 0, -dx / 2,
+    dy / size.width, 0, 1, sheet.y - dy / 2,
     0, sheet.height / size.height, 0, -sheet.height / 2,
     0, 0, 0, 1,
   );

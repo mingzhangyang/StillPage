@@ -437,10 +437,10 @@ export function draw(spread: Spread, sharp: number): HTMLCanvasElement {
     }
   }
   const zh = spread.lang === 'zh-CN';
-  g.fillStyle = '#4a3d2c';
+  g.fillStyle = '#302519';
   const spaced = g as CanvasRenderingContext2D & { letterSpacing?: string };
   for (const h of spread.heads) {
-    g.font = `${h.size}px ${zh ? HAN : LATIN}`;
+    g.font = `500 ${h.size}px ${zh ? HAN : LATIN}`;
     spaced.letterSpacing = h.spaced ? `${(zh ? 4 : 3) * (h.size / (zh ? 21 : 19))}px` : '0px';
     g.textAlign = h.end ? 'right' : 'left';
     g.fillText(h.text, h.x, 74);

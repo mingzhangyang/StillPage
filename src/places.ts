@@ -35,6 +35,12 @@ const SPAN = { 'zh-CN': 700, en: 1900 };
 /** The last left-hand page of a book. */
 export const lastPage = ({ id, lang }: Book) => 2 * Math.ceil(lengths[id].reduce((a, b) => a + b, 0) / SPAN[lang]);
 
+/** How much paper lies on the left. Printed page numbers change with the type size. */
+export function fractionRead(id: string, { part, at }: Spot): number {
+  const parts = lengths[id];
+  return (parts.slice(0, part).reduce((sum, n) => sum + n, at)) / parts.reduce((sum, n) => sum + n, 0);
+}
+
 /** The part that holds a page, and how far into it the page begins. */
 export function find({ id, lang }: Book, page: number): { part: number; at: number } {
   let at = (page / 2 - 1) * SPAN[lang];

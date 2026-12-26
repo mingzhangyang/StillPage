@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tr } from '../i18n';
 import { notebookSize, sizeOf, type Volume } from './books';
 import { byKeys, middle } from './keys';
-import { type Pick, sheetOf } from './picks';
+import { type Pick, type Print, sheetOf } from './picks';
 import type { Breaker, Place, Sound, Stage } from './place';
 import { between } from './sky';
 import { placeText } from './text';
@@ -69,7 +69,7 @@ export interface Host {
   /** The same text for another screen; false if it can stay as it is. */
   reset: (unit: number) => boolean;
   /** The text as a picture, `sharp` pixels to a pixel of `spread`. */
-  draw: (sharp: number) => HTMLCanvasElement;
+  draw: (sharp: number) => Print;
   /** Title and a line about a book, and what can be done with it: read its text, or something else with a name of its own, or nothing. */
   about: (id: string) => { title: string; line: string; bring: string };
 }
@@ -139,7 +139,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     const n = host.books.findIndex((v) => v.id === first);
     return n >= 0 ? sizeOf(n, host.books[n].lang) : notebookSize();
   })();
-  const sheet = () => sheetOf(stage?.picks.opened?.size ?? size);
+  const sheet = () => sheetOf(stage?.picks.opened?.size ?? size, stage?.picks.tilt);
   const unit = (on = sheet()) => (innerHeight / walker.readingHeight) * (on.width / host.spread.width);
   const sharpness = () => THREE.MathUtils.clamp(unit() * Math.min(devicePixelRatio, 2) * 1.25, 1, 2);
   const layText = () => {

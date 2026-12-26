@@ -5,7 +5,7 @@ import type { Book } from './library';
 import { heard, setUpMood } from './mood';
 import { compose, copyWhole, draw, flow, lay, leaf, legible, type Measure, type Passage, SIZE, SPREAD, type Spread } from './page';
 import { countOf, setUpPanel } from './panel';
-import { gather, lastPage, onward, quote, read, type Spot } from './places';
+import { fractionRead, gather, lastPage, onward, quote, read, type Spot } from './places';
 import type { Host, Letter, Room } from './room';
 import { Player } from './sound';
 import { after, fit, isFirst, turn } from './turn';
@@ -242,7 +242,10 @@ const host: Host = {
     set();
     return true;
   },
-  draw: (sharp) => draw(spread, sharp),
+  draw: (sharp) => ({
+    canvas: draw(spread, sharp),
+    fraction: open.spots.length ? fractionRead(open.id, open.from) : 0.5,
+  }),
   about(id) {
     const own = desk.own(id);
     const book = desk.book(id);

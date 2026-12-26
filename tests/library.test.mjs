@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { Matrix4, PerspectiveCamera, Vector3, Vector4 } from 'three';
 
 let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
 /** The parts of every book. */
@@ -312,6 +313,69 @@ test('in type of another size a book is divided anew, from the same place on', (
   turning.fit(small, 1.35);
   turning.fit(asked, 1.35);
   assert.ok(small.page > 280 && small.page % 2 === 0 && asked.page === 200);
+});
+
+test('paper moves from right to left by character position, including across part boundaries', async () => {
+  const { tiltOf } = await vite.ssrLoadModule('/src/room/picks.ts');
+  const { sizeOf, BOARD } = await vite.ssrLoadModule('/src/room/books.ts');
+  const { pageHeight } = await vite.ssrLoadModule('/src/room/furniture.ts');
+  for (const [n, { id, lang }] of library.entries()) {
+    const size = sizeOf(n, lang), h = size.x / 2, width = size.z - 0.003;
+    let previous = 0;
+    for (const [part, length] of lengths[id].entries()) {
+      assert.equal(places.fractionRead(id, { part, at: 0 }), previous);
+      const end = places.fractionRead(id, { part, at: length });
+      assert.ok(end > previous);
+      previous = end;
+    }
+    assert.equal(previous, 1);
+    assert.equal(tiltOf(size, 0.5), 0);
+    assert.ok(tiltOf(size, 0) > 0);
+    assert.equal(tiltOf(size, 0), -tiltOf(size, 1));
+    for (const t of [0, 0.1, 0.5, 0.9, 1]) {
+      const thinnest = pageHeight(t, h) - width * t * Math.sin(tiltOf(size, 0));
+      assert.ok(thinnest > BOARD, id);
+    }
+  }
+});
+
+test('ink and selectable text project to the same pixels at either end of a book', async () => {
+  const { sheetOf, tiltOf } = await vite.ssrLoadModule('/src/room/picks.ts');
+  const { placeText } = await vite.ssrLoadModule('/src/room/text.ts');
+  const size = new Vector3(0.042, 0.28, 0.196);
+  for (const [w, h] of [[1280, 800], [390, 844]]) for (const slope of [0, 50 * Math.PI / 180]) {
+    const camera = new PerspectiveCamera(45, w / h, 0.01, 20);
+    camera.position.set(0.06, 0.42, 0.3);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const rest = new Matrix4().makeRotationX(slope);
+    for (const fraction of [0, 0.5, 1]) {
+      const sheet = sheetOf(size, tiltOf(size, fraction));
+      const el = { style: {} };
+      placeText(el, page.SPREAD, sheet, camera, w, h, rest);
+      const css = new Matrix4().fromArray(el.style.transform.slice(9, -1).split(',').map(Number));
+      for (const u of [0, 0.25, 0.75, 1]) for (const v of [0, 0.5, 1]) {
+        const p = new Vector3((u - 0.5) * sheet.width, 0, (v - 0.5) * sheet.height);
+        p.applyAxisAngle(new Vector3(0, 0, 1), sheet.tilt);
+        p.y += sheet.y;
+        p.applyMatrix4(rest).project(camera);
+        const q = new Vector4(page.SPREAD.width * u, page.SPREAD.height * v, 0, 1).applyMatrix4(css);
+        assert.ok(Math.abs(q.x / q.w - (1 + p.x) * w / 2) < 0.05);
+        assert.ok(Math.abs(q.y / q.w - (1 - p.y) * h / 2) < 0.05);
+      }
+    }
+  }
+});
+
+test('a turning leaf follows the resting profile on both sides, including the outer curl', async () => {
+  const { ALONG, pageHeight, PAPER_Y, INK_GAP } = await vite.ssrLoadModule('/src/room/furniture.ts');
+  for (const h of [0.0085, 0.0145, 0.0225]) for (const way of [0, 1]) {
+    const a = leaves.leafAt(way, 0, { width: 0.18, height: 0.26, thick: h / PAPER_Y });
+    ALONG.forEach((t, i) => {
+      assert.ok(Math.abs(a[3 * i] - (way ? -1 : 1) * t * 0.18) < 1e-7);
+      assert.ok(Math.abs(a[3 * i + 1] - pageHeight(t, h) - 2 * INK_GAP) < 1e-7);
+    });
+  }
 });
 
 test('a leaf lies flat on either side, and on its way neither stretches nor goes through the pages', () => {

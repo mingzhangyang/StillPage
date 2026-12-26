@@ -439,6 +439,7 @@ function dress(s: Series, v: number): Omit<Book, 'matrix' | 'size'> {
  * `part`: 0 spine, 1 boards, 2 pages.
  */
 export type Piece = 'spine' | 'front' | 'back' | 'pages';
+export const BOARD = 0.0028;
 export function bookShape(detailed: boolean, whole = false, only?: Piece): THREE.BufferGeometry {
   const p: number[] = [], rim: number[] = [], n: number[] = [], part: number[] = [], index: number[] = [];
   const quad = (corners: [number[], number[], number[]][], kind: number, piece: Piece = kind === 2 ? 'pages' : 'spine') => {
@@ -472,26 +473,40 @@ export function bookShape(detailed: boolean, whole = false, only?: Piece): THREE
     ], 0);
   }
   const lip = -0.0045 * (1 - Math.cos(1.05 * 1.25)) * 1.5;
-  const board = 0.0028;
+  const board = BOARD;
   for (const s of [-1, 1]) {
+    const piece = s > 0 ? 'front' : 'back';
+    if (whole) {
+      // Cloth wraps around both edges. Keep these extra bevels off the thousands of shelf copies.
+      const bevel = 0.00065;
+      const corner = (i: number, depth: number, normal: number[]): [number[], number[], number[]] => {
+        const y = i >= 2 ? 1 : 0, fore = i === 1 || i === 2;
+        const inset = depth === 0 || depth === board ? bevel : 0;
+        return [[s / 2, y, fore ? -1 : 0], [-s * depth, y ? -inset : inset, fore ? inset : lip], normal];
+      };
+      for (const depth of [0, board]) quad([0, 1, 2, 3].map(i => corner(i, depth, [depth ? -s : s, 0, 0])), 1, piece);
+      const depths = [0, bevel, board - bevel, board];
+      // The fourth edge is sewn into the spine.
+      const rims = [[-1, 0], [0, -1], [1, 0]];
+      rims.forEach(([y, z], i) => {
+        const j = i + 1;
+        for (let k = 0; k < 3; k++) {
+          const normal = new THREE.Vector3(s * (1 - k), y, z).normalize().toArray();
+          const a = depths[k], b = depths[k + 1];
+          quad([corner(i, a, normal), corner(j, a, normal), corner(j, b, normal), corner(i, b, normal)], 1, piece);
+        }
+      });
+      continue;
+    }
     const side = (y: number, z: number, dz: number): [number[], number[], number[]] => [[s / 2, y, z], [0, 0, dz], [s, 0, 0]];
     const flip = <T>(q: T[]) => (s > 0 ? q : [...q].reverse());
     quad(flip([side(0, 0, lip), side(0, -1, 0), side(1, -1, 0), side(1, 0, lip)]), 1, s > 0 ? 'front' : 'back');
     if (!detailed) continue;
-    const piece = s > 0 ? 'front' : 'back';
     // Top edge and inner face of the board.
     quad(flip([
       [[s / 2, 1, 0], [0, 0, lip], [0, 1, 0]], [[s / 2, 1, -1], [0, 0, 0], [0, 1, 0]],
       [[s / 2, 1, -1], [-s * board, 0, 0], [0, 1, 0]], [[s / 2, 1, 0], [-s * board, 0, lip], [0, 1, 0]],
     ]), 1, piece);
-    if (whole) {
-      // What only shows once the book has left the shelf: foot, fore edge and inside of the board.
-      const x = s / 2, t = -s * board;
-      quad([[[x, 0, 0], [0, 0, lip], [0, -1, 0]], [[x, 0, -1], [0, 0, 0], [0, -1, 0]], [[x, 0, -1], [t, 0, 0], [0, -1, 0]], [[x, 0, 0], [t, 0, lip], [0, -1, 0]]], 1, piece);
-      quad([[[x, 0, -1], [0, 0, 0], [0, 0, -1]], [[x, 1, -1], [0, 0, 0], [0, 0, -1]], [[x, 1, -1], [t, 0, 0], [0, 0, -1]], [[x, 0, -1], [t, 0, 0], [0, 0, -1]]], 1, piece);
-      quad([[[x, 0, 0], [t, 0, lip], [-s, 0, 0]], [[x, 1, 0], [t, 0, lip], [-s, 0, 0]], [[x, 1, -1], [t, 0, 0], [-s, 0, 0]], [[x, 0, -1], [t, 0, 0], [-s, 0, 0]]], 1, piece);
-      continue;
-    }
     quad(flip([
       [[s / 2, 1, 0], [-s * board, 0, lip], [-s, 0, 0]], [[s / 2, 1, -1], [-s * board, 0, 0], [-s, 0, 0]],
       [[s / 2, 1, -1], [-s * board, -0.006, 0], [-s, 0, 0]], [[s / 2, 1, 0], [-s * board, -0.006, lip], [-s, 0, 0]],
@@ -505,6 +520,12 @@ export function bookShape(detailed: boolean, whole = false, only?: Piece): THREE
   ], 2);
   if (whole) {
     const down = [0, -1, 0], out = [0, 0, -1];
+    // The cloth lining shows between the boards at the head and foot of an open book.
+    const lining = lip - 0.0016;
+    quad([
+      [[-0.5, 0, 0], [0, 0, lining], out], [[0.5, 0, 0], [0, 0, lining], out],
+      [[0.5, 1, 0], [0, 0, lining], out], [[-0.5, 1, 0], [0, 0, lining], out],
+    ], 1, 'spine');
     quad([
       [[-0.5, 0, 0], [board, 0.0035, lip - 0.001], down], [[0.5, 0, 0], [-board, 0.0035, lip - 0.001], down],
       [[0.5, 0, -1], [-board, 0.0035, 0.003], down], [[-0.5, 0, -1], [board, 0.0035, 0.003], down],
@@ -590,7 +611,7 @@ export function dressBooks(material: THREE.MeshStandardMaterial, books: Pick<Ret
           gilded = max(mask.g, word * (1.0 - inked)) * (0.72 + 0.5 * worn);
           gilded = clamp(gilded, 0.0, 1.0);
           paint = mix(paint, vec3(0.86, 0.58, 0.24), gilded);
-        }${covers ? ` else if (vFace > 0.5) {
+        }${covers ? ` else if (vFace > 0.99 && vWhere.x > 0.0) {
           // Front cover: gilt on cloth, or a printed slip.
           vec2 on = clamp(vec2(-vWhere.z / vDeep, 1.0 - vOn.y), 0.004, 0.996);
           vec2 dx = dFdx(vec2(-vWhere.z / vDeep, -vOn.y)), dy = dFdy(vec2(-vWhere.z / vDeep, -vOn.y));
@@ -603,6 +624,15 @@ export function dressBooks(material: THREE.MeshStandardMaterial, books: Pick<Ret
           paint = mix(paint, vec3(0.035, 0.025, 0.02), mask.g * mask.r);
           gilded = clamp(mask.r * (1.0 - mask.g) * (0.72 + 0.5 * worn), 0.0, 1.0);
           paint = mix(paint, vec3(0.86, 0.58, 0.24), gilded);
+        }
+        if (vPart < 1.5) {
+          // A faint polished line at the hinge and worn threads at the exposed corners.
+          float hinge = abs(vWhere.z + 0.0105);
+          float crease = (1.0 - smoothstep(0.0002, 0.0017, hinge)) * abs(vFace) * step(0.5, vPart);
+          float end = min(vWhere.y, vTall - vWhere.y);
+          float rubbed = 1.0 - smoothstep(0.0003, 0.0035, min(end, vDeep + vWhere.z));
+          paint *= 1.0 - 0.38 * crease;
+          paint = mix(paint, vec3(0.41, 0.24, 0.11), rubbed * (0.04 + 0.19 * worn) * (1.0 - gilded));
         }` : ''}
         diffuseColor.rgb = paint;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPart > 1.5 ? 0.95 : mix(vLook.y < 3.5 ? 0.5 : 0.8, 0.34, gilded);')

@@ -230,7 +230,7 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   const binding = new THREE.MeshStandardMaterial();
   lit(binding, dressBooks(binding, stock, leather));
   const shapes = [bookShape(false), bookShape(true)];
-  const picks = pickable({ frame: scene, camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print, marked: true });
+  const picks = pickable({ frame: scene, support: 'mat', camera, stock, leather, lit, anisotropy: sharpest, room: books.length + own + 1, notebook, print, marked: true });
   const chunks: Chunk[] = [];
   const shelves: THREE.BufferGeometry[] = [];
   /** Rows that make way for the reader's own books: where each starts, and what usually stands there. */

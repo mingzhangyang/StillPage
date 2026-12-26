@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Volume } from './books';
-import type { Pick, pickable } from './picks';
+import type { Pick, pickable, Print } from './picks';
 import type { Grounds } from './walk';
 
 /* What a place to read in has to offer, whether it is a hall full of books, a beach, the woods or a mountain. */
@@ -14,7 +14,7 @@ export interface Kit {
   own: number;
   notebook: Volume;
   /** What a book shows when it is opened. */
-  print: (volume: Volume) => HTMLCanvasElement;
+  print: (volume: Volume) => Print;
   /** The reader does not want things to move by themselves. */
   calm: () => boolean;
 }
