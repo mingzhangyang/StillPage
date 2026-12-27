@@ -2,7 +2,7 @@ import { abs, clamp, cos, dice, exp, floor, hypot, lerp, max, min, noise, PI, si
 
 /*
  * The lie of the land on the summit, in metres: a terrace of rock and turf round the table, level
- * enough to walk about on, that breaks off in front of the reader; books and a bell on the right, an old
+ * enough to walk about on, that breaks off in front of the reader; a bell on the right, an old
  * pine on the left; and at the back a flight of steps down to a knoll with a cairn on it. All
  * round, the mountain falls away into the clouds. No three.js in here, so that it can be tested.
  */

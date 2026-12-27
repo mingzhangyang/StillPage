@@ -1,7 +1,7 @@
 /*
  * The lie of the land about the cabin, as plain numbers: where the ground rises, where the
- * brook runs and the paths lead, and what stands where. Metres; the reader sits near the
- * origin and looks along -z, the cabin on the left hand and the brook on the right.
+ * brook runs and the paths lead, and what stands where. Metres; the reader sits on the porch
+ * near the origin, the cabin at their back, and looks along -z, the brook on the right hand.
  */
 
 import { abs, clamp, cos, dice, type Dice, exp, floor, hypot, lerp, max, min, noise, PI, sin, sqrt, step } from '../room/chance';
@@ -89,12 +89,12 @@ export const breadth = (along: number) => 1.02 + 0.26 * sin(along * 0.31) + 0.17
 
 /** The middle of the glade at the end of the straight path, and how wide it is. */
 export const GLADE = { x: -2.5, z: -39, r: 8.5 };
-/** Round through the woods, over the bridge to the far bank, and from the porch. */
+/** Round through the woods, over the bridge to the far bank, down from the porch, and round the cabin. */
 export const trails = [
-  new Line([[0.6, -2.6], [1, -7.5], [0.5, -14], [1.3, -21], [-0.4, -29], [-1.8, -37], [-10, -42], [-19, -37], [-22.5, -27], [-20.5, -15.5], [-15.6, -7.2], [-8.5, -2.6], [-2.4, -0.6]], 4, true),
+  new Line([[2.1, -2.9], [1.2, -7.5], [0.5, -14], [1.3, -21], [-0.4, -29], [-1.8, -37], [-10, -42], [-19, -37], [-22.5, -27], [-20.5, -15.5], [-15.6, -7.2], [-8.5, -4], [-3, -2.9]], 4, true),
   new Line([[1, -8.2], [3.4, -11.4], [6.5, -13.9], [10, -16.6], [15.4, -21.4], [18, -26], [15.2, -30.2], [10.6, -33.2], [4.5, -36.4], [-1.5, -37.4]], 4),
-  new Line([[-3.9, -8.7], [-2.6, -7.2], [0.9, -6]], 4),
-  new Line([[0.4, 1.6], [2.2, 7], [0.5, 14], [-5, 20], [-14, 23]], 4),
+  new Line([[2.43, -1.7], [2.1, -2.9]], 4),
+  new Line([[-3, -2.9], [-3.9, 0.6], [-3.9, 5.5], [-2.2, 11], [-2, 15.5], [-6, 20.5], [-14, 23]], 4),
 ];
 export const trailAt = (x: number, z: number) => {
   let best = 9;
@@ -104,8 +104,8 @@ export const trailAt = (x: number, z: number) => {
 
 /* ---------- The cabin and other places that are kept level ---------- */
 
-/** Its middle, how it is turned, and half its width and depth. The porch lies in front of that. */
-export const CABIN = { x: -6.7, z: -13.3, turn: 0.35, wide: 3.2, deep: 2.45, porch: 2, floor: 0.52 };
+/** Its middle, how it is turned, and half its width and depth. The porch lies in front of that, and on it stands the table, at the origin. */
+export const CABIN = { x: 2.43, z: 4.4, turn: PI, wide: 3.6, deep: 2.45, porch: 2.9, floor: 0.52 };
 const [cs, sn] = [cos(CABIN.turn), sin(CABIN.turn)];
 /** From the world to the ground plan of the cabin: x along its front, z out of its door. */
 export const toCabin = (x: number, z: number): [number, number] => {
@@ -160,7 +160,7 @@ export function footing(x: number, z: number): number {
     const out = cz - CABIN.deep - CABIN.porch;
     if (out < 0) return CABIN.floor;
     // Two steps up to the porch, before the door.
-    if (abs(cx + 0.2) < 0.85 && out < 0.66) return out < 0.33 ? 0.36 : 0.2;
+    if (abs(cx) < 0.85 && out < 0.66) return out < 0.33 ? 0.36 : 0.2;
   }
   for (const s of STONES) if (hypot(x - s.x, z - s.z) < s.r + 0.1) return s.y;
   return ground(x, z);
@@ -195,7 +195,7 @@ export const trees: Tree[] = (() => {
     tree('pine', 5.1, -6.3, 1.12, 0, 0.4, 0.5, 0.03), tree('birch', 8.9, -13.2, 1, 0, 1.2, 0.35, 0.05), tree('birch', 9.6, -12.4, 0.86, 1, 4, 0.75, -0.08),
     tree('birch', 4.1, -16.9, 0.9, 1, 2.2, 0.9, 0.03), tree('fir', -10.9, -8.3, 1.06, 0, 2), tree('fir', -1.9, -18.6, 1.16, 1, 5), tree('fir', -4.6, -20.8, 0.95, 0, 1),
     tree('birch', -5.8, -4.2, 0.92, 0, 3, 0.6, -0.05), tree('fir', 12.4, -9.7, 1.1, 0, 0.3), tree('fir', 3.6, -21.6, 1.05, 2, 2.9), tree('fir', 7.6, -5, 0.52, 1, 2),
-    tree('pine', -4.4, 4.4, 1.05, 1, 1), tree('fir', 5.6, 3.8, 1, 0, 4), tree('birch', 3.7, 6.2, 1.02, 1, 0.8, 0.8), tree('fir', -0.7, 8.6, 1.12, 1, 3.3), tree('pine', -13.8, -17.5, 1.1, 0, 2.4),
+    tree('pine', -6.2, 4.6, 1.05, 1, 1), tree('fir', 9.8, 4.6, 1, 0, 4), tree('birch', -5, 9.6, 1.02, 1, 0.8, 0.8), tree('fir', 0.9, 11.2, 1.12, 1, 3.3), tree('pine', -13.8, -17.5, 1.1, 0, 2.4),
     tree('birch', -11.6, -38, 1, 0, 1, 0.95), tree('birch', 6.2, -41, 1.05, 1, 3, 0.7), tree('birch', -8.6, -47.6, 0.95, 0, 5, 0.85),
   ];
   const roll = dice(41);
@@ -271,12 +271,12 @@ export { MIDDLE };
 export const LOG = { x: -7.4, z: -34.8, turn: 0.5, half: 2.6, r: 0.36 };
 export const STUMP = { x: 2.7, z: -26.4 };
 /** Where wood is split, beside the cabin. */
-export const BLOCK = (() => { const [x, z] = fromCabin(4.9, 2.9); return { x, z, r: 0.27 }; })();
+export const BLOCK = (() => { const [x, z] = fromCabin(-5, 3.6); return { x, z, r: 0.27 }; })();
 
 const free = (x: number, z: number, room: number) => {
   const [cx, cz] = toCabin(x, z);
   return trailAt(x, z) > 0.62 + room && !(abs(cx) < CABIN.wide + room + 0.25 && cz < CABIN.deep + CABIN.porch + room + 0.2 && cz > -CABIN.deep - room - 0.25)
-    && hypot(x, z - 0.4) > 1.7 + room && (abs(onBridge(x, z)[0]) > BRIDGE.half + 0.2 || abs(onBridge(x, z)[1]) > BRIDGE.wide + room);
+    && (abs(onBridge(x, z)[0]) > BRIDGE.half + 0.2 || abs(onBridge(x, z)[1]) > BRIDGE.wide + room);
 };
 const scatter = (seed: number, count: number, tries: number, reach: number, fits: (x: number, z: number, roll: Dice) => Partial<Spot> | null): Spot[] => {
   const roll = dice(seed);
@@ -356,9 +356,9 @@ export function standable(x: number, z: number): boolean {
   const porch = CABIN.deep + CABIN.porch;
   if (abs(cx) < CABIN.wide + 0.55 && cz > -CABIN.deep - 0.5 && cz < porch + 0.28) {
     // Up on the porch, between its rail and the wall; and through the gap in the rail, before the door.
-    // Firewood is stacked on one side of the door, books stand on the other.
-    const inside = abs(cx) < CABIN.wide - 0.3 && cz > CABIN.deep + (cx < -1.7 || cx > 1.7 ? 0.85 : 0.34) && cz < porch - 0.26;
-    const steps = abs(cx + 0.2) < 0.62 && cz > CABIN.deep + 0.34;
+    // On one side of the door the books stand and firewood is stacked, on the other is the table.
+    const inside = abs(cx) < CABIN.wide - 0.3 && cz > CABIN.deep + (cx < -0.6 ? 0.85 : 0.34) && cz < porch - 0.26;
+    const steps = abs(cx) < 0.62 && cz > CABIN.deep + 0.34;
     if (!inside && !steps) return false;
   }
   const [along, aside] = onBridge(x, z);

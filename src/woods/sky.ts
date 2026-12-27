@@ -3,8 +3,8 @@ import { GLSL3 } from 'three';
 
 /*
  * What the hour does to the light in the woods. All numbers are linear light. The sun comes
- * up beyond the brook on the right, passes over the path ahead and goes down behind the
- * cabin, so that whoever sits at the table always sees it come through the trees.
+ * up beyond the brook on the right, passes over the path ahead and goes down on the left, so
+ * that whoever sits under the eaves always sees it come through the trees.
  */
 type Rgb = [number, number, number];
 export interface Hour {

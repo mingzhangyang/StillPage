@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { Matrix4, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Vector3, Vector4 } from 'three';
 
-let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
+let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp, porch;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -13,7 +13,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'turn', 'room/leaf', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }, porch] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'turn', 'room/leaf', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll', 'woods/cabin'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -951,11 +951,24 @@ test('nothing stands on the paths, in the brook, in the cabin or where the reade
   for (const { x, z } of [...young, ...rocks]) assert.ok(Math.hypot(x, z) > 1.6);
 });
 
+test('the table and the chair stand on the porch of the cabin, under its eaves, and look out', () => {
+  const { CABIN, footing, toCabin } = land;
+  // The corners of the table, and the chair with its back to the wall.
+  for (const [x, z] of [[-0.8, -0.55], [0.8, -0.55], [0.8, 0.35], [-0.8, 0.35], [-0.35, 1.4], [0.35, 1.4]]) {
+    const [a, b] = toCabin(x, z), where = `${x}, ${z}`;
+    assert.ok(Math.abs(a) < CABIN.wide && b > CABIN.deep + 0.3 && b < CABIN.deep + CABIN.porch, `on the porch at ${where}`);
+    assert.ok(b < porch.EAVE.z - 0.5, `under the roof at ${where}`);
+    assert.equal(footing(x, z), CABIN.floor);
+  }
+  assert.ok(toCabin(0, -5)[1] > toCabin(0, 0)[1], 'the wall is behind the reader');
+  assert.ok(paths.seat.y > CABIN.floor + 1 && paths.seat.y < porch.EAVE.y - 0.4);
+});
+
 test('the reader can walk from the table to the books, over the bridge and into the glade', () => {
   const { BRIDGE, CABIN, footing, fromCabin, GLADE, standable } = land;
   const start = paths.out.clone(), at = (x, z) => paths.keepClear(start.clone().set(x, z), null);
   assert.ok(standable(start.x, start.y));
-  const shelf = at(...fromCabin(2.3, CABIN.deep + CABIN.porch - 0.74));
+  const shelf = at(...fromCabin(porch.CASE.x, CABIN.deep + 1.26));
   assert.ok(Math.abs(footing(shelf.x, shelf.y) - CABIN.floor) < 0.01, 'on the porch');
   for (const goal of [shelf, at(BRIDGE.x, BRIDGE.z), at(BRIDGE.x + 9 * BRIDGE.dx, BRIDGE.z + 9 * BRIDGE.dz), at(GLADE.x, GLADE.z), at(20, -50), at(-38, -20)]) {
     const way = paths.findWay(start, goal);

@@ -84,7 +84,7 @@ export function earth(air: Air, land: THREE.Texture, layers: THREE.Texture, reli
         float w0 = smoothstep(0.35, 0.62, lush + (r0.b - r1.b) * 0.55);
         vec3 c = mix(c1, c0, w0), r = mix(r1, r0, w0);
         float trod = smoothstep(0.72, 0.3, here.g + (n2 - 0.5) * 0.45 + (n3 - 0.5) * 0.22 + (r.b - 0.5) * 0.35);
-        float yard = smoothstep(4.6, 2.2, length(p - vec2(0.2, -0.6)) + (n2 - 0.5) * 1.6) * 0.72;
+        float yard = smoothstep(3.4, 1.4, length(p - vec2(2.2, -1.6)) + (n2 - 0.5) * 1.6) * 0.72;
         trod = max(trod, yard * smoothstep(0.1, 0.5, n3 + 0.4 - r.b * 0.3));
         if (trod > 0.0) { layer(2.0, p, 2.3, blend, c2, r2); c2 *= vec3(0.82, 0.74, 0.62); c = mix(c, c2, trod); r = mix(r, r2, trod); }
         float shore = smoothstep(0.75, 0.05, here.b + (n2 - 0.5) * 0.7 + (n3 - 0.5) * 0.3);

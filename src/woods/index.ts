@@ -5,7 +5,7 @@ import { fills } from '../room/fills';
 import { Exposure, picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { air, lit } from './air';
-import { cabin, CASE, CHIMNEY, FRAME, HOOK, PANES, toWorld } from './cabin';
+import { cabin, CASE, CHIMNEY, EAVE, FRAME, HOOK, PANES, toWorld } from './cabin';
 import { earth, survey } from './ground';
 import { CABIN, footing, fromCabin, openAt, toCabin, trees, young } from './land';
 import { life } from './life';
@@ -23,13 +23,15 @@ import { water } from './water';
 import { file } from '../files';
 import { tr } from '../i18n';
 
-/* A cabin in the woods: read at a table in front of it over a cup of tea, or get up and walk among the trees. */
+/* A cabin in the woods: read on its porch, at a table under the eaves, over a cup of tea, or get up and walk among the trees. */
 
 /** The book lies open on the table. */
 const rest = new THREE.Matrix4().makeTranslation(0, TOP, 0);
 const inwards = rest.clone().invert();
-/** Where to stand before the bookcase on the porch. */
-const BEFORE = new THREE.Vector2(...fromCabin(CASE.x - 0.12, CABIN.deep + CABIN.porch - 0.72));
+/** Where to stand before the bookcase, further along the porch. */
+const BEFORE = new THREE.Vector2(...fromCabin(CASE.x + 0.12, CABIN.deep + 1.28));
+/** How steeply the way from the open book leads up to the edge of the eaves. */
+const STEEP = (EAVE.y - TOP) / (EAVE.z - toCabin(0, 0)[1]);
 
 async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
   const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -75,14 +77,18 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   frame.matrixAutoUpdate = false;
   frame.matrix.copy(rest);
   world.add(frame);
+  /** Whether the sun is low enough to reach the open book under the eaves: 0 or 1, and for a while between. */
+  const sunny = { value: 1 };
   const picks = pickable({
     frame, surface: laid.surface, camera, stock, leather: pics.leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
     table: { at: new THREE.Matrix4(), piles: [[-0.545, 0.14], [0.545, 0.14], [0.27, -0.27]] },
     lit: (m, also) => lit(now, m, (shader) => {
       shader.defines = { ...shader.defines, READING: '' };
       also?.(shader);
+      shader.uniforms.sunny = sunny;
       // On paper, the play of light and shade is only hinted at: the eye is to rest there.
-      shader.fragmentShader = shader.fragmentShader.replace('sunAt(vWorld, worldN) *', 'mix(0.42, sunAt(vWorld, worldN), smoothstep(0.5, 1.5, length(vWorld)) * 0.7 + 0.3) *');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float sunny;')
+        .replace('sunAt(vWorld, worldN) *', `mix(0.42 * sunny, sunAt(vWorld, worldN), smoothstep(0.5, 1.5, distance(vWorld, vec3(0.0, ${TOP.toFixed(2)}, 0.0))) * 0.7 + 0.3) *`);
     }),
   });
   frame.traverse((o) => { if (o instanceof THREE.Mesh && o.castShadow) o.layers.enable(1); });
@@ -121,16 +127,20 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   const page = () => {
     const { sun, sky, exposure } = light.hour;
     const up = now.sunWay.value.y, open = openAt(0, 0);
-    const day = 0.55 * sun[1] * up * 0.42 + sky[1] * (0.12 + 0.88 * open);
-    const to = V(FLAME.x, FLAME.y + 0.14 - TOP, FLAME.z), d2 = to.lengthSq();
-    const glow = (now.lampLight.value[0].y * 1.4 * to.y) / Math.sqrt(d2) / (d2 + 0.03);
+    const day = 0.55 * sun[1] * up * 0.42 * sunny.value + sky[1] * (0.12 + 0.88 * open);
+    // By the lantern on the table, and the one that hangs from the beam.
+    const glow = [0, 1].reduce((sum, n) => {
+      const { x, y, z, w } = now.lampAt.value[n], to = V(x, y - TOP, z), d2 = to.lengthSq();
+      return sum + (now.lampLight.value[n].y * 1.4 * to.y) / Math.sqrt(d2) / (d2 + w);
+    }, 0);
     return THREE.MathUtils.clamp(0.68 / (day + glow) / exposure, 0.55, 5);
   };
-  /** Under the roof of the porch by day it takes in more light. */
+  /** Under the roof of the porch by day it takes in more light, the more so when it looks at the wall and not out into the woods. */
   const shaded = () => {
     const [x, z] = toCabin(camera.position.x, camera.position.z);
     const under = (1 - THREE.MathUtils.smoothstep(Math.abs(x), CABIN.wide - 0.2, CABIN.wide + 0.9)) * (1 - THREE.MathUtils.smoothstep(z, CABIN.deep + CABIN.porch - 0.7, CABIN.deep + CABIN.porch + 0.9));
-    return 1 + 0.75 * under * (1 - light.hour.lamps);
+    const inside = 0.5 - 0.5 * (ahead.x * Math.sin(CABIN.turn) + ahead.z * Math.cos(CABIN.turn));
+    return 1 + (0.12 + 0.63 * inside) * under * (1 - light.hour.lamps);
   };
   let anew = true;
   const ahead = V(0, 0, -1);
@@ -138,12 +148,14 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   return {
     scene: see.scene, picks, solid: [
       // The front wall of the cabin, for those who look at the bookcase from behind.
-      ...Array.from({ length: 17 }, (_, i) => { const p = toWorld(-3.2 + i * 0.4, 1.6, CABIN.deep); return new THREE.Box3(V(p.x - 0.12, 0, p.z - 0.12), V(p.x + 0.12, 3.4, p.z + 0.12)); }),
+      ...Array.from({ length: 19 }, (_, i) => { const p = toWorld(-3.6 + i * 0.4, 1.6, CABIN.deep); return new THREE.Box3(V(p.x - 0.12, 0, p.z - 0.12), V(p.x + 0.12, 3.4, p.z + 0.12)); }),
     ],
     order: (k) => k.index,
     setLight(to, on) {
       if (to !== hour || anew) {
         light.set(to);
+        const { y, z } = now.sunWay.value;
+        sunny.value = 1 - THREE.MathUtils.smoothstep(y / -z, STEEP - 0.08, STEEP + 0.08);
         anew = true;
         const { lamps } = light.hour;
         house.burn(lamps);
@@ -215,7 +227,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       const [x, z] = toCabin(neck.x, neck.z);
       if (Math.hypot(at.x - neck.x, at.z - neck.z) < 1.5 && z > CABIN.deep + 0.6 && Math.abs(x) < CABIN.wide) return null;
       const [bx] = toCabin(at.x, at.z);
-      return new THREE.Vector2(...fromCabin(THREE.MathUtils.clamp(bx, CASE.x - 0.4, CASE.x + 0.3), CABIN.deep + CABIN.porch - 0.74));
+      return new THREE.Vector2(...fromCabin(THREE.MathUtils.clamp(bx, CASE.x - 0.3, CASE.x + 0.4), CABIN.deep + 1.26));
     },
     live(dt, _neck, _afoot, over) {
       const still = calm();

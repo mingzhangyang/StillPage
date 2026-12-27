@@ -3,9 +3,9 @@
 > A little world between pages.  
 > 书页之间，自有一方天地。
 
-StillPage is a quiet place to land: you are sitting at a library desk with a book in front of you, open at any one of its pages. Look down to read it, or get up, walk between the bookcases and bring another one back. Or go to the beach: the same book leans before you on a lounger under a parasol, with the sea beyond the top of the page. Or to a cabin in the woods: read at a table in front of it over a cup of tea, and get up for a walk among the trees. Or to a summit above a sea of clouds: read at a table of rock near the brink, with snow on the mountains beyond. Books you have read in WeRead can stand there too, and your highlights and thoughts lie on the desk in a notebook. Turn its leaves and read on for as long as you like. It is not an e-reader, though: nothing keeps track of how far you got.
+StillPage is a quiet place to land: you are sitting at a library desk with a book in front of you, open at any one of its pages. Look down to read it, or get up, walk between the bookcases and bring another one back. Or go to the beach: the same book leans before you on a lounger under a parasol, with the sea beyond the top of the page. Or to a cabin in the woods: read on its porch, at a table under the eaves, over a cup of tea, and get up for a walk among the trees. Or to a summit above a sea of clouds: read at a table of rock near the brink, with snow on the mountains beyond. Books you have read in WeRead can stand there too, and your highlights and thoughts lie on the desk in a notebook. Turn its leaves and read on for as long as you like. It is not an e-reader, though: nothing keeps track of how far you got.
 
-StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本随手翻开的书；也可以起身走进书架之间，取一本带回桌上。或者去海边：同一本书斜靠在沙滩椅上，头上是遮阳伞，书页上沿之外就是海。或者去林中小屋：坐在屋前的木桌边喝茶看书，起身就能走进林子。或者去山顶：在崖边的石桌上看书，脚下是云海，远处是雪山。你在微信读书里读过的书也能放上书架，划线和想法抄在桌上的一本笔记本里。书可以一页页翻下去，想看多久都行；但它不是阅读器，不记录进度。
+StillPage 是一方安静的空间：你坐在图书馆的书桌前，低头是一本随手翻开的书；也可以起身走进书架之间，取一本带回桌上。或者去海边：同一本书斜靠在沙滩椅上，头上是遮阳伞，书页上沿之外就是海。或者去林中小屋：坐在檐下的木桌边喝茶看书，起身就能走进林子。或者去山顶：在崖边的石桌上看书，脚下是云海，远处是雪山。你在微信读书里读过的书也能放上书架，划线和想法抄在桌上的一本笔记本里。书可以一页页翻下去，想看多久都行；但它不是阅读器，不记录进度。
 
 ## Run / 运行
 
@@ -66,13 +66,13 @@ Somewhere on the wet sand lies a bottle with a message, a few lines from a book 
 
 ## The woods / 林中小屋
 
-You sit at an oak table in a clearing, a log cabin across from you with smoke above its chimney, a pot of tea and a lantern beside the book. Raise your head and look about; click the cup to drink from it, and the pot to fill it again. Click the path, or anything beyond, to get up and walk there: over the bridge, along the brook to its little falls, back across the stepping stones, or on to the glade where the moss-grown log lies. The other books stand in the bookcase on the porch; the ones you have opened lie on the table.
+You sit on the porch of a log cabin, at an oak table under the eaves, with the woods before you, a bridge over the brook on the right, and a pot of tea and a lantern beside the book. Raise your head and look about; click the cup to drink from it, and the pot to fill it again. Click the path, or anything beyond, to get up and walk there: down the steps, over the bridge, along the brook to its little falls, back across the stepping stones, or on to the glade where the moss-grown log lies. The other books stand in the bookcase on the porch, beyond the door; the ones you have opened lie on the table.
 
-Early in the morning mist lies between the trunks and the sun comes through it; in the evening the windows light up, and at night there are the moon, the lantern, and fireflies.
+Early in the morning mist lies between the trunks and the sun comes through it; in the evening the windows and the lantern under the eaves light up, and at night there are the moon and fireflies.
 
-你坐在林间空地的一张橡木桌前，对面是一座原木小屋，烟囱上飘着烟，书旁放着一壶茶和一盏马灯。抬头环顾四周；点茶杯喝一口，点茶壶续上。点小路或更远的地方就起身走过去：过木桥，沿溪走到小瀑布，踩着石头回来，或者一直走到那片林间草地，那里横着一根长满青苔的倒木。其他书在门廊的书架上，翻开过的放在桌上。
+你坐在一座原木小屋的门廊上，橡木桌就摆在屋檐下，面前是林子，右边溪上有座木桥，书旁放着一壶茶和一盏马灯。抬头环顾四周；点茶杯喝一口，点茶壶续上。点小路或更远的地方就起身走过去：下台阶，过木桥，沿溪走到小瀑布，踩着石头回来，或者一直走到那片林间草地，那里横着一根长满青苔的倒木。其他书在门廊另一头、门那边的书架上，翻开过的放在桌上。
 
-清晨树干之间有薄雾，阳光从中穿过；傍晚小屋的窗子亮起来，夜里有月光、马灯和萤火虫。
+清晨树干之间有薄雾，阳光从中穿过；傍晚小屋的窗子和檐下的灯亮起来，夜里有月光和萤火虫。
 
 ## The summit / 山顶云海
 
@@ -88,9 +88,9 @@ The sun rises behind you and lights the snow first; when it is low and at your b
 
 ## Light and sound / 光线与声音
 
-Raise your head and choose “Light & sound”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. In the woods it rises beyond the brook and sets behind the cabin; on the summit it rises at your back and sets beside the mountains. No location is asked for.
+Raise your head and choose “Light & sound”, or click the clock. The light in the hall follows the clock of your device, from the first sun through the windows on the right to the lamps at night, or stays at morning, day, dusk or night if you ask for one of them. At the beach the sun rises on the left of the sea and sets on its right; then come the afterglow, the moon and its path on the water, the stars and the beam of the lighthouse. In the woods it rises beyond the brook and sets among the trees on the left; on the summit it rises at your back and sets beside the mountains. No location is asked for.
 
-抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。在海边，太阳从海面左侧升起、右侧落下，之后是余晖、月亮和水上的月光、星星与灯塔的光。在林中，太阳从溪流那边升起，落到小屋后面；在山顶，太阳从身后升起，落在雪山旁边。不请求定位。
+抬头后点“光线与声音”，或点桌上的座钟。大厅里的光跟随设备时间变化：清晨阳光从右边的窗户照进来，傍晚从左边，夜里只剩灯光。也可以固定在清晨、白天、黄昏或夜晚。在海边，太阳从海面左侧升起、右侧落下，之后是余晖、月亮和水上的月光、星星与灯塔的光。在林中，太阳从溪流那边升起，落在左边的林子里；在山顶，太阳从身后升起，落在雪山旁边。不请求定位。
 
 Rain, a fire, a clock and the sound of the books can be heard, each on its own or together; at the beach waves, wind, and gulls, or crickets at night. Each wave is heard when it breaks. In the woods there are the brook, birds, or crickets and an owl at night, and wind in the crowns; with the sound of the books on, the tea is heard as well. On the summit there are the wind, the pine, and chimes under the little roof over the bell; the bell belongs to the sound of the books. Every visit begins in silence: nothing is loaded or played until you switch sound on, and a tab out of sight is silent. Your choices are kept in this browser.
 
@@ -170,7 +170,7 @@ An internal specimen of palettes, type and the brand mark, separate from the pro
 | 3 | Books and highlights of your own, from WeRead | Done |
 | 4 | Time of day, desk lamp, sounds | Done |
 | 5 | Beach: read on a lounger, walk along the bay | Done |
-| 6 | Cabin in the woods: tea and a book at the table, walk among the trees | Done |
+| 6 | Cabin in the woods: tea and a book under the eaves, walk among the trees | Done |
 | 7 | Summit above a sea of clouds: read at the brink, strike the bell | Done |
 
 Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).
