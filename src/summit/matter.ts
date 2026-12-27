@@ -96,6 +96,22 @@ export function matters({ now, cloud }: Heavens, pics: Pictures) {
       aomap_fragment: `reflectedLight.indirectDiffuse *= 0.35 + 0.65 * hollow0; reflectedLight.indirectSpecular *= (0.3 + 0.45 * mineral) * hollow0; reflectedLight.directDiffuse *= 0.72 + 0.28 * hollow0; ${more.fragment?.aomap_fragment ?? ''}`,
     },
   });
+  /** For what lets light through: `getShade()` says how much of the sun gets here, from the same shadow map the lights ask. */
+  const shaded = <T extends THREE.Material>(material: T): T => {
+    const own = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      own.call(material, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', `float getShade() {
+        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow s = directionalLightShadows[0];
+          return receiveShadow ? getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]) : 1.0;
+        #else
+          return 1.0;
+        #endif
+      }\nvoid main() {`);
+    };
+    return material;
+  };
   /** Cut-outs from the sheet of what grows; they move in the wind. `through`: how much light comes out on the far side. */
   const leaves = (name: string, tint: string, through: number, stir = 1) => {
     const uniforms = { clock: now.clock, growth: { value: pics.growth } };
@@ -127,20 +143,44 @@ export function matters({ now, cloud }: Heavens, pics: Pictures) {
         aomap_fragment: 'reflectedLight.indirectDiffuse *= 0.35 + 0.65 * vLeaf.x; reflectedLight.indirectSpecular *= 0.25; reflectedLight.directSpecular *= 0.4;',
       },
     });
-    const own = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, renderer) => {
-      own.call(material, shader, renderer);
-      // How much of the sun gets here: the same shadow map the lights have been asking.
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', `float getShade() {
-        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-          DirectionalLightShadow s = directionalLightShadows[0];
-          return receiveShadow ? getShadow(directionalShadowMap[0], s.shadowMapSize, s.shadowIntensity, s.shadowBias, s.shadowRadius, vDirectionalShadowCoord[0]) : 1.0;
-        #else
-          return 1.0;
-        #endif
-      }\nvoid main() {`);
-    };
-    return material;
+    return shaded(material);
+  };
+  /**
+   * Canvas and what is under it, by the light of a lantern there. That is worked out here, for these two alone:
+   * another lamp in the scene would have to be reckoned with by everything on the summit.
+   */
+  const underCanvas = () => {
+    const lampAt = { value: new THREE.Vector3() }, glow = { value: new THREE.Vector3() }, uniforms = { lampAt, glow, clock: now.clock };
+    const canvas = change(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.95 }), {
+      name: 'canvas', uniforms, vertex: {
+        ...WORLDLY, common: `${WORLDLY.common} attribute float loose; varying vec2 vCloth; uniform float clock; ${BREEZE}`,
+        // Where nothing holds it, it fills and falls slack with the wind.
+        begin_vertex: `vCloth = uv; { float gust = gustAt((modelMatrix * vec4(position, 1.0)).xz, vec2(-0.95, -0.31), clock);
+          transformed += objectNormal * loose * gust * (0.012 * sin(clock * 1.9 + position.z * 1.7) + 0.005 * sin(clock * 5.3 + position.z * 5.0 + position.y * 4.0)); }`,
+      },
+      fragment: {
+        common: `varying vec3 vWorld; varying vec3 vFacing; varying vec2 vCloth; uniform vec3 lampAt, glow; ${NOISE}`,
+        map_fragment: `
+          vec3 c = vec3(0.62, 0.43, 0.2) * (0.8 + 0.3 * soft(vWorld * 1.9) + 0.1 * soft(vWorld * 11.0));
+          // Lengths sewn together; threads, as far as they can be made out; and earth that the rain threw up.
+          float seam = abs(fract(vCloth.x / 0.62 + 0.5) - 0.5) * 0.62, dot0 = fwidth(vCloth.x) + 0.0005;
+          c *= 1.0 - 0.32 * smoothstep(0.011 + dot0, 0.009, seam) * smoothstep(0.002, 0.004 + dot0, abs(seam - 0.005));
+          { vec2 q = vCloth * 620.0, w = fwidth(q); float seen = 1.0 - smoothstep(0.25, 0.7, max(w.x, w.y)); vec2 t = abs(fract(q) - 0.5) * 2.0; c *= mix(1.0, 0.74 + 0.4 * mix(1.0 - t.x * t.x, 1.0 - t.y * t.y, mod(floor(q.x) + floor(q.y), 2.0)), seen); }
+          c = mix(c, vec3(0.16, 0.115, 0.07), smoothstep(0.3, 0.0, vWorld.y) * (0.2 + 0.6 * soft(vWorld * vec3(9.0, 3.0, 9.0))));
+          diffuseColor.rgb = c;`,
+        // Sun and lantern both come through it, whichever side one is on.
+        lights_fragment_begin: `#chunk
+          reflectedLight.directDiffuse += directionalLights[0].color * getShade() * RECIPROCAL_PI * diffuseColor.rgb * vec3(0.42, 0.34, 0.24) * max(dot(-normal, directionalLights[0].direction), 0.0);
+          { vec3 to = lampAt - vWorld; float d2 = dot(to, to), facing = dot(normalize(vFacing) * faceDirection, to) / sqrt(d2);
+            reflectedLight.directDiffuse += diffuseColor.rgb * glow * (0.7 * max(facing, 0.0) + smoothstep(-0.05, 0.25, -facing) * (0.45 + 0.55 * max(-facing, 0.0))) / (d2 + 0.12); }`,
+      },
+    });
+    const inside = smooth('underCanvas', {}, { uniforms, fragment: {
+      common: 'uniform vec3 lampAt, glow;',
+      lights_fragment_begin: `#chunk
+        { vec3 to = lampAt - vWorld; float d2 = dot(to, to); reflectedLight.directDiffuse += diffuseColor.rgb * glow * 0.7 * max(dot(normal, (viewMatrix * vec4(to, 0.0)).xyz), 0.0) / sqrt(d2) / (d2 + 0.03); }`,
+    } });
+    return { canvas: shaded(canvas), inside, lampAt, glow };
   };
   /** Wood, as the joiner leaves it: every piece has its own colour and grain, and has gone grey its own way. */
   const timber = change(new THREE.MeshStandardMaterial({ roughness: 0.74 }), {
@@ -164,10 +204,11 @@ export function matters({ now, cloud }: Heavens, pics: Pictures) {
     },
   });
   /** Whatever is smooth: metal, glaze, paper. */
-  const smooth = (name = 'smooth', more: THREE.MeshStandardMaterialParameters = {}) => change(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...more }), {
-    name, vertex: { ...WORLDLY, common: `${WORLDLY.common} attribute vec3 tint, sheen; varying vec3 vTint, vSheen;`, begin_vertex: 'vTint = tint; vSheen = sheen;' },
+  const smooth = (name = 'smooth', more: THREE.MeshStandardMaterialParameters = {}, also: Partial<Change> = {}) => change(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, ...more }), {
+    name, uniforms: also.uniforms, vertex: { ...WORLDLY, common: `${WORLDLY.common} attribute vec3 tint, sheen; varying vec3 vTint, vSheen;`, begin_vertex: 'vTint = tint; vSheen = sheen;' },
     fragment: {
-      common: `varying vec3 vWorld; varying vec3 vFacing; varying vec3 vTint, vSheen; ${NOISE}`,
+      ...also.fragment,
+      common: `varying vec3 vWorld; varying vec3 vFacing; varying vec3 vTint, vSheen; ${NOISE} ${also.fragment?.common ?? ''}`,
       map_fragment: 'diffuseColor.rgb = vTint * (0.86 + 0.28 * soft(vWorld * 60.0));',
       roughnessmap_fragment: '#chunk\nroughnessFactor = mix(0.95, 0.07, vSheen.x) + 0.12 * (soft(vWorld * 35.0) - 0.5) * (1.0 - vSheen.x);',
       metalnessmap_fragment: '#chunk\nmetalnessFactor = vSheen.y;',
@@ -187,6 +228,6 @@ export function matters({ now, cloud }: Heavens, pics: Pictures) {
   });
   /** The same cut-outs, for the shadow they throw. */
   const shade = new THREE.MeshDepthMaterial({ map: pics.growth, alphaTest: 0.4, side: THREE.DoubleSide });
-  return { rock, leaves, timber, smooth, bark, shade };
+  return { rock, leaves, underCanvas, timber, smooth, bark, shade };
 }
 export type Matters = ReturnType<typeof matters>;

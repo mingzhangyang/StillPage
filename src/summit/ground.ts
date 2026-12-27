@@ -3,15 +3,16 @@ import { clamp, dice, hypot, noise, PI, step } from '../room/chance';
 import { card, type Cell, CELLS, LEAF, pineLimb } from '../room/growth';
 import { Joiner } from '../room/joiner';
 import { Mould, V, type V3 } from '../room/shapes';
-import { beyond, brink, CAIRN, ground, KNOLL, MIDDLE, NEEDLES, onStairs, PINE, rocks, STAIR, stairAt, TO_RING } from './land';
+import { AT_TENT, beyond, brink, CAIRN, ground, KNOLL, MIDDLE, NEEDLES, onStairs, PINE, rocks, STAIR, stairAt, TENT, TO_RING, toTent } from './land';
 import type { Matters } from './matter';
 import type { Heavens } from './sky';
 
 /* The summit itself: rock and turf, down to where it is lost in the clouds; stones, steps, a cairn with flags, and what manages to grow up here. */
 
-/** Ways that have been walked a thousand times: from the table to the bell, and to the steps. */
+/** Ways that have been walked a thousand times: from the table to the tent, to the bell, and to the steps. */
 const WALKED: [number, number][][] = [
-  [[0.9, 1.1], [2.2, 0.2], [3.9, -1.2], TO_RING],
+  [[0.9, 1.1], [2.5, 0.5], [4.7, -0.5], TO_RING],
+  [[1.6, 0.8], AT_TENT, [TENT.x + (TENT.long + 0.1) * Math.sin(TENT.turn), TENT.z + (TENT.long + 0.1) * Math.cos(TENT.turn)]],
   [[-0.6, 1.5], [-2.6, 4.4], [-4.3, 8.6], [STAIR.x, STAIR.z - 0.3]],
 ];
 export function worn(x: number, z: number): number {
@@ -188,8 +189,8 @@ export function summit({ now }: Heavens, { rock, leaves, shade, smooth }: Matter
   const kinds = [tuft(CELLS.grass, 4, 0.13, 0.2), tuft(CELLS.grass, 5, 0.2, 0.26), tuft(CELLS.grass, 3, 0.09, 0.15), flower(CELLS.buttercup[0], 0.07, 0.034), flower(CELLS.windflower[0], 0.06, 0.036)], stands: THREE.Matrix4[][] = kinds.map(() => []);
   const wanted = small ? 1700 : 4200, up = V(0, 1, 0), lean = V(0, 0, 0), spin = new THREE.Quaternion(), tip = new THREE.Quaternion();
   for (let tries = 0, n = 0; n < wanted && tries < wanted * 12; tries++) {
-    const a = roll() * PI * 2, r = 20 * Math.sqrt(roll()), x = MIDDLE.x + Math.sin(a) * r, z = MIDDLE.z - Math.cos(a) * r, out = beyond(x, z), { down, off } = onStairs(x, z);
-    if ((Math.abs(x) < 0.85 && z > -0.45 && z < 0.9) || (down > -0.4 && Math.abs(off) < 1.05)) continue;
+    const a = roll() * PI * 2, r = 20 * Math.sqrt(roll()), x = MIDDLE.x + Math.sin(a) * r, z = MIDDLE.z - Math.cos(a) * r, out = beyond(x, z), { down, off } = onStairs(x, z), [tx, tz] = toTent(x, z);
+    if ((Math.abs(tx) < TENT.wide - 0.05 && Math.abs(tz) < TENT.long) || (Math.abs(x) < 0.85 && z > -0.45 && z < 0.9) || (down > -0.4 && Math.abs(off) < 1.05)) continue;
     const y = ground(x, z), sx = ground(x + 0.12, z) - y, sz = ground(x, z + 0.12) - y;
     if (hypot(sx, sz) > 0.12 || y < -12 || roll() < worn(x, z) * 1.2) continue;
     // In drifts, thickest in the hollows and along the brink.

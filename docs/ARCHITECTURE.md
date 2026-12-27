@@ -21,7 +21,7 @@
 > | `room/` | `index.ts` 是各处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆，`leaf.ts` 是正在翻的那张纸。不知道书的内容，只通过 `Host` 接口向外要。另有几处地方共用的工具：`shapes`（逐点成形）、`joiner`（木作）、`turnery`（车削和弯管）、`stone`、`growth`（枝叶贴图的位置）、`chance`（可重复的随机与噪声）、`ways`（寻路）、`atmosphere`（大气散射）、`sheet`（逐点计算的图）、`picture`（HDR 成像：雾、光晕、色调、边缘平滑）、`warm`（开场时在后台备好着色器）、`fills`（视野里是不是只有桌面） | files、i18n；three |
 > | `shore/` | 沙滩。`index.ts` 与 `room/hall.ts` 一样实现 `room/place.ts` 的 `Place`：外壳要什么，它就给什么 | files、i18n、room；three |
 > | `woods/` | 林中小屋，同样实现 `Place`。`land.ts` 决定每样东西在哪里，不依赖 three；其余各管一样：`trees`、`verdure`、`stones`、`timber`、`cabin`、`water`、`table`、`life`，`air.ts` 是它们共用的光，`veil.ts` 是交给 `room/picture.ts` 的雾 | files、i18n、room；three |
-> | `summit/` | 山顶云海，同样实现 `Place`。`land.ts` 决定地形、每样东西的位置和哪里能站人，不依赖 three；`hours`、`sky` 管日月与天光，`range` 是远山，`clouds` 是云海和云下的山谷（`wool` 为它备好噪声），`matter` 是材质，`ground`、`pine`、`bell`（钟和风铃）、`table`、`life` 各管一样 | files、i18n、room；three |
+> | `summit/` | 山顶云海，同样实现 `Place`。`land.ts` 决定地形、每样东西的位置和哪里能站人，不依赖 three；`hours`、`sky` 管日月与天光，`range` 是远山，`clouds` 是云海和云下的山谷（`wool` 为它备好噪声），`matter` 是材质，`ground`、`pine`、`bell`（钟和风铃）、`tent`、`table`、`life` 各管一样 | files、i18n、room；three |
 >
 > **加一个地方** 就是再写一个 `Place`：书放在哪里（`rest`）、人能走到哪里（`Grounds`）、按钮上的话（`words`，中英文各一份），以及搭建场景的 `build`（返回 `Stage`）。外壳和 `main.ts` 之外不需要知道更多。
 >
@@ -31,11 +31,11 @@
 >
 > 山顶的远山是预先算好的：`scripts/summit/range.py` 从真实地形求出每个方向上看到的坡向、距离、雪线，以及一天里何时见到太阳，着色器按时段上色。太阳走的路在 `src/summit/hours.ts` 和 `scripts/summit/range.cpp` 各有一份，修改时要同步并重算。云海先画成以读者为中心、越远越粗的几张图（云顶高度、受光、谷底地形），再沿视线逐步走进云里。云的疏密在 `clouds.ts` 的 `topAt` 里：`cover` 的两个阈值越高，空隙越多。云有多透，看 `veil` 里的 `body`：越小越薄，越能看见云后的山谷。
 >
-> 林中和山顶，低头看书时视野完全落在桌面内，桌子以外的东西就不画，山顶也不更新云图；每一帧都用 `room/fills.ts` 重新判断，头一抬就全部画出。桌面能遮住多大一块，由两处 `table.ts` 里的 `BOARD` 给出，改桌子的形状时它会跟着变。新加的东西如果会出现在眼睛和桌面之间，不要放进 `index.ts` 的 `beyond`。
+> 林中和山顶，低头看书时视野完全落在桌面内，桌子以外的东西就不画，山顶也不更新云图；每一帧都用 `room/fills.ts` 重新判断，头一抬就全部画出。桌面能遮住多大一块，由两处 `table.ts` 里的 `BOARD` 给出，改桌子的形状时它会跟着变。新加的东西如果会出现在眼睛和桌面之间，不要放进 `index.ts` 的 `beyond`。场景里每多一盏灯，所有材质的每个像素都要多算一次，所以山顶帐篷里的灯不是真正的光源，只在帐篷自己的材质里计算（`matter.ts` 的 `underCanvas`）。
 >
 > 着色器在幕布拉开之前由 `Stage.prepare` 一起备好。three.js 的 `compileAsync` 不包括阴影用的材质，也不知道后期处理和预先画好的图，这些要另外交给 `room/warm.ts`；漏掉的会在第一次用到时才编译，画面会顿一下。
 >
-> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/`、`shore/`、`woods/` 与 `summit/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走，`woods/` 中测日月、树的位置和行走，`summit/` 中测日月、时段的连续、行走，以及不会走出崖沿。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
+> 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/`、`shore/`、`woods/` 与 `summit/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走，`woods/` 中测日月、树的位置和行走，`summit/` 中测日月、时段的连续、行走，不会走出崖沿，以及帐篷的位置。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
 > 网站和扩展是同一份页面的两次构建。网站发布在 Cloudflare Workers 上，只有静态文件，没有 Worker 代码：`wrangler.jsonc` 指向 `dist/app`，响应头由 `vite.config.ts` 写进 `dist/app/_headers`，内容安全策略取自 `extension/manifest.json`，两边始终一致。`public/` 里 `room`、`shore`、`woods`、`summit` 四个文件夹的内容在网站上移到 `assets/`，名字带内容哈希，浏览器可以一直留着；代码里要用 `files.ts` 的 `file()` 取地址，不要自己拼。`_headers` 不能放进 `public/`，Chrome 不接受名字以下划线开头的文件，唯一的例外是 `_locales`：扩展的名称和简介按 Chrome 的语言从 `extension/_locales/` 取。
 >

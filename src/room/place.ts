@@ -54,6 +54,8 @@ export interface Stage {
   useful: () => Partial<Record<'lamp' | 'clock' | 'basket' | 'bottle' | 'cup' | 'pot' | 'bell', Thing>>;
   /** Where a click on the ground leads. */
   spotAt: (ray: THREE.Ray, neck: THREE.Vector3) => THREE.Vector2;
+  /** What there is to look at on getting there, if anything in particular. */
+  seenFrom?: (spot: THREE.Vector2) => THREE.Vector3 | null;
   /** Whether a click there means nothing to somebody who sits. */
   atSeat: (ray: THREE.Ray) => boolean;
   /** Where to stand to take a book from its shelf; null if it can be had from here. */

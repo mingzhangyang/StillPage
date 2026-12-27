@@ -410,7 +410,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     if (thing) { use(thing.what, thing.far); return; }
     pending = null;
     if (k) void choose(k);
-    else if (walker.reading) { if (!built.atSeat(cast(e))) walker.lookAt(0, AHEAD); } else if (!walker.seated || !built.atSeat(cast(e))) void go(built.spotAt(cast(e), walker.neck));
+    else if (walker.reading) { if (!built.atSeat(cast(e))) walker.lookAt(0, AHEAD); } else if (!walker.seated || !built.atSeat(cast(e))) stroll(built.spotAt(cast(e), walker.neck));
   };
   addEventListener('pointerup', release, { signal });
   addEventListener('pointercancel', release, { signal });
@@ -558,6 +558,16 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     await cover(false);
     busy = false;
     wake();
+  };
+
+  /** Go over there, and look at what there is to see. */
+  const stroll = (to: THREE.Vector2) => {
+    const see = built.seenFrom?.(to);
+    void go(to).then(() => {
+      if (!see) return;
+      pending = () => { walker.face(see); wake(); };
+      wake();
+    });
   };
 
   /** A click on a book: on the desk it opens; to one on a shelf the reader goes over and takes it down. */

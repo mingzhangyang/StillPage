@@ -9,7 +9,7 @@ import { belfry, FRAME, MOUTH } from './bell';
 import { clouds } from './clouds';
 import { summit } from './ground';
 import { hourAt } from './hours';
-import { footing, TO_RING } from './land';
+import { AT_TENT, footing, TENT, TO_RING, toTent } from './land';
 import { birds } from './life';
 import { matters } from './matter';
 import { pine } from './pine';
@@ -17,11 +17,12 @@ import { yonder } from './range';
 import { heavens } from './sky';
 import { paths } from './stroll';
 import { BOARD, LAMP, table, TOP } from './table';
+import { tent } from './tent';
 import { fleece, wool } from './wool';
 import { file } from '../files';
 import { tr } from '../i18n';
 
-/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or get up and strike the bell. */
+/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, a tent beside it, or get up and strike the bell. */
 
 /** The book lies open on the table. */
 const rest = new THREE.Matrix4().makeTranslation(0, TOP, 0);
@@ -60,10 +61,10 @@ async function build({ renderer, camera, books, notebook, print, calm }: Kit): P
   const sky = heavens(renderer), { now } = sky, stuff = matters(sky, { granite, graniteRelief, turf, turfRelief, growth, bark, barkRelief, planks });
   const flock = wool(renderer);
   const below = clouds(renderer, sky, { wool: flock, fleece: fleece(renderer), sea }, small);
-  const mountain = summit(sky, stuff, small), bell = belfry(stuff), laid = table(stuff, now.clock), flying = birds(7);
+  const mountain = summit(sky, stuff, small), bell = belfry(stuff), camp = tent(stuff), laid = table(stuff, now.clock), flying = birds(7);
   /** All that lies beyond the table, and out of sight while the reader is bent over the book. */
   const beyond = new THREE.Group();
-  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), bell.group, flying.mesh);
+  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), bell.group, camp.group, flying.mesh);
   const world = new THREE.Scene();
   world.add(beyond, laid.group);
 
@@ -105,13 +106,14 @@ async function build({ renderer, camera, books, notebook, print, calm }: Kit): P
   // There are no shelves up here: of the library's books, only those that lie on the table are to be seen.
   books.forEach((volume, n) => picks.add(volume, null, sizeOf(n, volume.lang)));
 
-  const see = picture(renderer, world, camera, below.veil);
+  const see = picture(renderer, world, camera, below.veil), door = new THREE.Vector2(...AT_TENT);
   let light = hourAt(12), hour = NaN, lamp = 0, clock = 40 + Math.random() * 900, updates = 0, charted = false;
   const flicker = () => 1 + 0.045 * Math.sin(clock * 9.1) * Math.sin(clock * 3.7) + 0.03 * Math.sin(clock * 17.3);
   const burn = () => {
     // A flame is as bright by day as by night, but the eye makes less of it.
     laid.lamp.intensity = 0.2 * lamp * flicker();
     laid.burn(lamp, 1.6 / light.exposure);
+    camp.burn(light.lamps, 1.6 / light.exposure);
   };
 
   /* The eye gets used to what it looks at: the page by the lantern, or the clouds. */
@@ -166,15 +168,18 @@ async function build({ renderer, camera, books, notebook, print, calm }: Kit): P
       lamp: { at: new THREE.Matrix4().makeTranslation(LAMP), reach: [new THREE.Box3(V(-0.08, 0, -0.08), V(0.08, 0.34, 0.08))] },
       bell: { at: FRAME.clone().multiply(new THREE.Matrix4().makeTranslation(MOUTH)), reach: [new THREE.Box3(V(-0.23, -0.02, -0.23), V(0.23, 0.6, 0.23)), new THREE.Box3(V(-0.08, 0, 0.2), V(0.08, 0.9, 0.95))], stand: new THREE.Vector2(...TO_RING), use: () => (bell.ring(calm()) ? 'bell' : null) },
     }),
-    /** Where the glance meets the ground, or some way off if it goes out over the clouds. */
+    /** Where the glance meets the ground, or before the door of the tent; or some way off if it goes out over the clouds. */
     spotAt(ray) {
       const p = V(0, 0, 0);
       for (let far0 = 0.4; far0 < 30; far0 += 0.08) {
         ray.at(far0, p);
+        const [x, z] = toTent(p.x, p.z);
+        if (Math.abs(z) < TENT.long && p.y > 0 && Math.abs(x) < TENT.wide * (1 - p.y / TENT.high)) return door;
         if (p.y < footing(p.x, p.z)) break;
       }
       return new THREE.Vector2(p.x, p.z);
     },
+    seenFrom: (spot) => (spot === door ? V(TENT.x, 0.3, TENT.z) : null),
     atSeat(ray) {
       const at = ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -TOP), V(0, 0, 0));
       return !!at && Math.abs(at.x) < 1.05 && at.z > -0.62 && at.z < 1.3;

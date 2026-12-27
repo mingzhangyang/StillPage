@@ -1069,6 +1069,28 @@ test('from the table one can walk to the bell and the cairn, and nowhere over th
   }
 });
 
+test('the tent is pitched beside the table: on level ground, away from the brink, and not before the mountains', () => {
+  const { AT_TENT, beyond, footing, standable, TENT, toTent } = height;
+  const [c, s] = [Math.cos(TENT.turn), Math.sin(TENT.turn)];
+  const out = (x, z) => [TENT.x + x * c + z * s, TENT.z - x * s + z * c];
+  const eye = waysUp.seat;
+  for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    const here = out(x * TENT.wide, z * TENT.long);
+    toTent(...here).forEach((v, i) => assert.ok(Math.abs(v - [x * TENT.wide, z * TENT.long][i]) < 1e-9));
+    assert.ok(beyond(...here) < -0.6, `${here} is ${beyond(...here)} from the brink`);
+    assert.ok(Math.abs(footing(...here)) < 0.06, `${footing(...here)} at ${here}`);
+    assert.ok(!standable(...here), 'through the canvas');
+    const aside = Math.atan2(here[0] - eye.x, eye.z - here[1]) * 180 / Math.PI, far = Math.hypot(here[0] - eye.x, here[1] - eye.z);
+    assert.ok(aside > 27, `${aside} degrees from straight ahead`);
+    if (!x) assert.ok(Math.atan2(TENT.high - eye.y, far) * 180 / Math.PI < 1.5, 'as high as the horizon');
+  }
+  assert.ok(Math.hypot(TENT.x, TENT.z) < 4.5, 'beside the table');
+  // One can go and look in at the door.
+  assert.ok(standable(...AT_TENT) && toTent(...AT_TENT)[1] > TENT.long);
+  const way = waysUp.findWay(waysUp.out.clone(), waysUp.out.clone().set(...AT_TENT));
+  assert.ok(way.at(-1).distanceTo(waysUp.out.clone().set(...AT_TENT)) < 0.5);
+});
+
 test('step by step one gets down the stairs to the knoll, and up again', () => {
   const { KNOLL, stairAt, standable } = height;
   const [x, , z] = stairAt(-0.8);

@@ -2,7 +2,7 @@ import { abs, clamp, cos, dice, exp, floor, hypot, lerp, max, min, noise, PI, si
 
 /*
  * The lie of the land on the summit, in metres: a terrace of rock and turf round the table, level
- * enough to walk about on, that breaks off in front of the reader; a bell on the right, an old
+ * enough to walk about on, that breaks off in front of the reader; a tent and a bell on the right, an old
  * pine on the left; and at the back a flight of steps down to a knoll with a cairn on it. All
  * round, the mountain falls away into the clouds. No three.js in here, so that it can be tested.
  */
@@ -29,6 +29,13 @@ export function beyond(x: number, z: number): number {
 export const BELL = { x: 6.37, z: -3.27, turn: -0.72 };
 /** Where to stand to strike it. */
 export const TO_RING: [x: number, z: number] = [BELL.x + 0.12 * cos(BELL.turn) + 1.22 * sin(BELL.turn), BELL.z - 0.12 * sin(BELL.turn) + 1.22 * cos(BELL.turn)];
+/** The tent beside the table: its middle, and how far it is turned; half its width and length, and how high its ridge is: about level with the eyes of whoever sits, so that the mountains stay in sight. */
+export const TENT = { x: 3.35, z: -2.05, turn: -0.47, wide: 1.05, long: 1.2, high: 1.26 };
+const [tc, ts] = [cos(TENT.turn), sin(TENT.turn)];
+/** From the world to the plan of the tent: x across it, z out of its door. */
+export const toTent = (x: number, z: number): [number, number] => [(x - TENT.x) * tc - (z - TENT.z) * ts, (x - TENT.x) * ts + (z - TENT.z) * tc];
+/** Where to stand to look into it. */
+export const AT_TENT: [x: number, z: number] = [TENT.x + (TENT.long + 1.3) * ts - 0.45 * tc, TENT.z + (TENT.long + 1.3) * tc + 0.45 * ts];
 export const PINE = { x: -4.7, z: -2.75 };
 
 /** The way down from the terrace: steps at the back, on the left, to a knoll. */
@@ -70,8 +77,8 @@ export function ground(x: number, z: number): number {
     const t = step(-0.4, 0.5, out);
     y = lerp(y, falls(x, z, max(out, 0)), t);
   }
-  // Under the bell it is level.
-  y = lerp(y, 0, 1 - step(1.1, 2.4, hypot(x - BELL.x, z - BELL.z)));
+  // Under the bell and the tent it is level.
+  y = lerp(y, 0, (1 - step(1.1, 2.4, min(hypot(x - BELL.x, z - BELL.z), hypot(x - TENT.x, z - TENT.z) - 0.6))) * step(-0.3, -1.2, out));
   // The stairs run down a spur, and end on the knoll.
   const { down, off } = onStairs(x, z);
   const spur = clamp(down, -0.6, LONG + 1), side = max(abs(off) - 1.25, 0), past = max(down - LONG - 1, -down - 0.6, 0);
@@ -86,16 +93,16 @@ export interface Rock { x: number; z: number; size: number; turn: number; form: 
 export const rocks: Rock[] = (() => {
   const roll = dice(31), all: Rock[] = [];
   const put = (x: number, z: number, size: number, sink = 0.3, r = size * 0.95) => all.push({ x, z, size, turn: roll() * 7, form: floor(roll() * 5), tint: roll(), sink, r });
-  // By hand: along the brink before the table, at the foot of the pine, beyond the bell, on the hump behind.
+  // By hand: along the brink before the table, behind the tent, at the foot of the pine, beyond the bell, on the hump behind.
   for (const [x, z, size, sink] of [
-    [-2.75, -2.55, 0.62, 0.35], [-3.5, -3.6, 0.95, 0.4], [-1.95, -2.5, 0.3, 0.3], [2.5, -2.35, 0.42, 0.35], [3.2, -2.95, 0.8, 0.42], [3.95, -4.5, 0.5, 0.35],
+    [-2.75, -2.55, 0.62, 0.35], [-3.5, -3.6, 0.95, 0.4], [-1.95, -2.5, 0.3, 0.3], [3.35, -4.75, 0.42, 0.35], [4.75, -4.3, 0.8, 0.42], [3.95, -4.55, 0.5, 0.35],
     [-6.6, -2.2, 0.85, 0.35], [-7.6, -0.6, 0.6, 0.4], [-5.9, -4.2, 0.7, 0.45], [-7.9, 1.9, 1.15, 0.4], [8.9, 0.4, 0.9, 0.4], [10.1, -1.4, 1.25, 0.45], [9.6, 2.6, 0.6, 0.35],
     [5.6, 11.6, 1.7, 0.4], [7.3, 10.1, 1.15, 0.35], [3.9, 12.9, 1, 0.4], [8.2, 7.6, 0.75, 0.35], [-7.6, 9.2, 0.95, 0.4], [-8.9, 6.6, 0.7, 0.4], [0.6, 13.6, 0.8, 0.4],
   ]) put(x, z, size, sink);
   for (let tries = 0; tries < 400 && all.length < 64; tries++) {
     const a = roll() * PI * 2, far = roll.between(2, 13), x = MIDDLE.x + sin(a) * far, z = MIDDLE.z - cos(a) * far, size = roll.between(0.08, 0.24);
     const { down, off } = onStairs(x, z);
-    if (beyond(x, z) > -0.35 || hypot(x, z - 0.4) < 2.6 || hypot(x - BELL.x, z - BELL.z) < 2.2 || (abs(off) < 1.6 && down > -2) || all.some((o) => hypot(o.x - x, o.z - z) < o.size + size + 0.1)) continue;
+    if (beyond(x, z) > -0.35 || hypot(x, z - 0.4) < 2.6 || hypot(x - BELL.x, z - BELL.z) < 2.2 || hypot(x - TENT.x, z - TENT.z) < 2.6 || (abs(off) < 1.6 && down > -2) || all.some((o) => hypot(o.x - x, o.z - z) < o.size + size + 0.1)) continue;
     put(x, z, size, 0.35, size > 0.17 ? size : 0);
   }
   return all;
@@ -111,10 +118,14 @@ export function footing(x: number, z: number): number {
 const WIDE = 0.27;
 /** Whether somebody can stand there. */
 export function standable(x: number, z: number): boolean {
-  // The table and the stool, the pine, the cairn, the bell, stones.
+  // The table and the stool, the pine, the cairn, the bell, the tent, stones.
   if (abs(x) < 0.97 + WIDE && z > -0.56 - WIDE && z < 0.52 + WIDE) return false;
   if (hypot(x, z - 0.8) < 0.3 + WIDE * 0.7 || hypot(x - PINE.x, z - PINE.z) < 0.42 + WIDE || hypot(x - CAIRN.x, z - CAIRN.z) < 0.85 + WIDE) return false;
   if (hypot(x - BELL.x, z - BELL.z) < 0.42 + WIDE) return false;
+  const [tx, tz] = toTent(x, z);
+  if (abs(tx) < TENT.wide + 0.1 + WIDE && abs(tz) < TENT.long + 0.1 + WIDE) return false;
+  // Nor does one walk through the lines that hold its ridge.
+  if (abs(tx) < 0.06 + WIDE && abs(tz) < TENT.long + 1 + WIDE) return false;
   for (const o of rocks) if (o.r && hypot(x - o.x, z - o.z) < o.r + WIDE * 0.8) return false;
   const { down, off } = onStairs(x, z);
   if (down > -0.2 && down < LONG + 1 && abs(off) < STAIR.wide - 0.1) return true;
