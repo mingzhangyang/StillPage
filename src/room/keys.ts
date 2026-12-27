@@ -44,10 +44,10 @@ export function byKeys(bar: HTMLElement, { camera, list, stock, about, rest, sol
   const stopAt = (k: Pick) => buttons().forEach((b, i) => { b.tabIndex = books[i] === k ? 0 : -1; });
   const focus = (k: Pick) => buttons()[books.indexOf(k)]?.focus({ preventScroll: true });
 
-  /** The closed books on the desk, those on the shelves, and the reader's own. */
+  /** The closed books on the desk, those on the shelves of this place, and the reader's own. */
   const fill = () => {
     const closed = list.filter((k) => k.where === 'desk').sort((a, b) => a.p.x - b.p.x);
-    const standing = list.filter((k) => k.where === 'shelf' || k.where === 'moving');
+    const standing = list.filter((k) => !k.away && (k.where === 'shelf' || k.where === 'moving'));
     const [theirs, own] = [true, false].map((yes) => standing.filter((k) => k.index < stock === yes));
     books = [...closed, ...theirs.sort((a, b) => order(a) - order(b)), ...own];
     bar.replaceChildren(...books.map((k) => {

@@ -10,6 +10,15 @@ import type { Matters } from './matter';
 /** Height of the table, where the open book lies in the middle. */
 export const TOP = 0.72;
 export const LAMP = V(0.6, TOP, -0.31);
+/** The slab was broken out of the mountain: its middle, and how far it is from there to its edge. */
+const MID = V(0, 0, -0.07);
+const edge = (a: number) => { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return (1 / ((c / 0.965) ** 5.5 + (s / 0.49) ** 5.5) ** (1 / 5.5)) * (1 + 0.028 * noise(Math.cos(a) * 2.4 + 7, Math.sin(a) * 2.4)) - 0.012 * Math.abs(noise(a * 6, 3)); };
+/** The part of its top that is level and has straight sides, from above. */
+export const BOARD = (() => {
+  const round = Array.from({ length: 360 }, (_, i) => { const a = (i / 180) * PI, w = edge(a) * 0.93; return [Math.cos(a) * w, Math.sin(a) * w]; }).filter(([x]) => Math.abs(x) < 0.74);
+  const near = (side: number) => Math.min(...round.filter(([, z]) => z * side > 0).map(([, z]) => z * side));
+  return new THREE.Box2(new THREE.Vector2(-0.72, MID.z - near(-1)), new THREE.Vector2(0.72, MID.z + near(1)));
+})();
 /** Its flame. */
 export const FLAME = V(LAMP.x, TOP + 0.137, LAMP.z);
 
@@ -18,9 +27,8 @@ export function table({ rock, smooth }: Matters, clock: THREE.IUniform<number>) 
   const add = <T extends THREE.Mesh>(mesh: T): T => { mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
 
   /* ---------- Stone ---------- */
-  // The slab: broken out of the mountain, its top worn smooth. Rings from the middle outwards, over the edge and under.
-  const slab = new Mould(), ROUND = 120, MID = V(0, 0, -0.07);
-  const edge = (a: number) => { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return (1 / ((c / 0.965) ** 5.5 + (s / 0.49) ** 5.5) ** (1 / 5.5)) * (1 + 0.028 * noise(Math.cos(a) * 2.4 + 7, Math.sin(a) * 2.4)) - 0.012 * Math.abs(noise(a * 6, 3)); };
+  // The slab, its top worn smooth. Rings from the middle outwards, over the edge and under.
+  const slab = new Mould(), ROUND = 120;
   const rings: [number, number][] = [[0, 0], [0.4, 0], [0.75, 0], [0.93, 0], [0.985, 0.0015], [0.996, 0.007], [1.004, 0.02], [1.008, 0.045], [0.998, 0.08], [0.985, 0.108], [0.94, 0.128], [0.6, 0.135], [0, 0.135]];
   rings.forEach(([r, down], k) => {
     for (let i = 0; i <= ROUND; i++) {

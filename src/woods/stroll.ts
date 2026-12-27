@@ -8,7 +8,7 @@ import { TOP } from './table';
 /* Where one can walk in the woods, and how to get there round trees, over the bridge and up the steps. */
 
 const READING = THREE.MathUtils.degToRad(-61), DISTANCE = 0.61;
-/** Beside the chair, on the side away from the cabin. */
+/** Beside the chair, on the side of the door. */
 const OUT = new THREE.Vector2(0.98, 0.72);
 
 export const paths: Grounds = {

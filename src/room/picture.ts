@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paint, sheet } from './sheet';
+import { paint, sheet, warmSheets } from './sheet';
+import { warm, warmShade } from './warm';
 
 /*
  * From a place out of doors to the screen. The scene is drawn into a picture of its own; then the
@@ -249,6 +250,10 @@ export function picture(renderer: THREE.WebGLRenderer, world: THREE.Scene, camer
       renderer.setRenderTarget(target);
       renderer.autoClear = autoClear;
     },
-    parts: [haze, smooth, down, up, last, ...(along ? [along] : [])],
+    /** Get all shaders ready: of the scene and its shade, and of what is made of it afterwards. */
+    prepare: (): Promise<unknown> => Promise.all([
+      warm(renderer, world, camera, main), warmShade(renderer, world, camera),
+      warmSheets(renderer, [haze, smooth, down, up, ...(along ? [last] : [])], main), warmSheets(renderer, [along ?? last], null),
+    ]),
   };
 }

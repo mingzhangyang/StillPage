@@ -96,7 +96,7 @@ export function life(air: Air, land: THREE.Texture, growth: THREE.Texture) {
         // None under the roof.
         vec2 o = q.xz - vec2(${CABIN.x.toFixed(2)}, ${CABIN.z.toFixed(2)});
         o = vec2(o.x * ${Math.cos(CABIN.turn).toFixed(4)} - o.y * ${Math.sin(CABIN.turn).toFixed(4)}, o.x * ${Math.sin(CABIN.turn).toFixed(4)} + o.y * ${Math.cos(CABIN.turn).toFixed(4)});
-        if (abs(o.x) < 4.3 && o.y > -3.4 && o.y < 5.1 && q.y < 7.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+        if (abs(o.x) < ${(CABIN.wide + 0.9).toFixed(2)} && o.y > ${(-CABIN.deep - 0.9).toFixed(2)} && o.y < ${(CABIN.deep + CABIN.porch + 0.7).toFixed(2)} && q.y < 7.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
       }`,
     fragmentShader: `in vec3 vWorld, vUp; in vec2 vUv; layout(location = 0) out vec4 colour; uniform sampler2D growth; ${AIR}${LEAFLIGHT}
       void main() { vec4 t = texture(growth, vUv); float a = cutOut(t.a, vUv, 2048.0); if (a < 0.03) discard; vec3 n = normalize(vUp); colour = vec4(leafLight(t.rgb * vec3(1.0, 0.85, 0.5), vWorld, n, n, 1.0, 0.7), a); }`,

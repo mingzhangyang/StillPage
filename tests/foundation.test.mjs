@@ -42,6 +42,20 @@ test('the extension is self-contained and requires no permissions', async () => 
   }
   assert.ok(!/<script(?![^>]*\ssrc=)/.test(html), 'inline scripts are blocked in extensions');
 });
+test('what the places are made of can be kept by browsers as well, and is at hand in the extension', async () => {
+  const kept = await readdir('dist/app/assets'), scripts = await Promise.all(kept.filter(f => f.endsWith('.js')).map(f => readFile(`dist/app/assets/${f}`, 'utf8')));
+  for (const place of ['room', 'shore', 'woods', 'summit']) {
+    await assert.rejects(access(`dist/app/${place}`), 'nothing is there twice');
+    for (const file of await readdir(`public/${place}`)) {
+      const [, name, ext] = file.match(/^(.*)(\.\w+)$/), called = kept.filter(f => f.startsWith(`${place}-${name}-`) && f.length === `${place}-${name}-12345678${ext}`.length && f.endsWith(ext));
+      const original = await readFile(`public/${place}/${file}`);
+      const same = (await Promise.all(called.map(async f => [f, (await readFile(`dist/app/assets/${f}`)).equals(original)]))).filter(([, is]) => is);
+      assert.equal(same.length, 1, `${place}/${file}`);
+      assert.ok(scripts.some(js => js.includes(`assets/${same[0][0]}`)), `the page knows where ${place}/${file} is`);
+      assert.ok((await readFile(`dist/extension/${place}/${file}`)).equals(original));
+    }
+  }
+});
 test('from the page one gets to the sources of the texts and their licence', async () => {
   for (const out of ['dist/app', 'dist/extension']) {
     const html = await readFile(`${out}/index.html`, 'utf8');

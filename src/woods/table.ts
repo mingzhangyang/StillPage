@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { AIR, type Air, matter, plain } from './air';
-import { dice, noise } from './land';
+import { CABIN, dice, noise } from './land';
 import type { Pictures } from './pictures';
 import { Mould, shades, V, type V3 } from './shapes';
 import { HEAVEN } from './sky';
@@ -8,10 +8,20 @@ import type { Rgb } from '../room/joiner';
 import { bow, BRASS, FINE, IRON, type Make, pipe, turned } from '../room/turnery';
 import { DARK, Joiner } from './timber';
 
-/* Where the reader sits: a slab of oak on two trestles, tea, a lantern, and a chair with a blanket. */
+/* Where the reader sits, on the porch under the eaves: a slab of oak on two trestles, tea, a lantern, and a chair with a blanket. */
 
-/** Height of the table, where the open book lies in the middle. */
-export const TOP = 0.72;
+/** How high the table is, and how high up its top is with that, where the open book lies in the middle. */
+const HIGH = 0.72;
+export const TOP = CABIN.floor + HIGH;
+/** Both long sides of the slab follow the trunk it was sawn from. */
+const HALF = 0.8, ROUNDED = 0.016;
+const front = (x: number) => 0.335 + 0.03 * noise(x * 2.2 + 3, 1) + 0.012 * noise(x * 7, 4) - 0.05 * Math.max(0, Math.abs(x) - 0.6);
+const back = (x: number) => -0.515 + 0.04 * noise(x * 1.8 + 9, 2) + 0.012 * noise(x * 8, 7) + 0.06 * Math.max(0, Math.abs(x) - 0.62);
+/** The part of its top that is level and has straight sides, from above. */
+export const BOARD = (() => {
+  const across = Array.from({ length: 73 }, (_, i) => -0.72 + i * 0.02);
+  return new THREE.Box2(new THREE.Vector2(-0.72, Math.max(...across.map(back)) + ROUNDED), new THREE.Vector2(0.72, Math.min(...across.map(front)) - ROUNDED));
+})();
 /** The flame of the lantern; the cup and the pot, as they stand. */
 export const LANTERN = V(0.5, TOP, -0.33);
 export const FLAME = V(LANTERN.x, TOP + 0.115, LANTERN.z);
@@ -132,10 +142,7 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
   const roll = dice(9);
 
   /* ---------- The slab ---------- */
-  // Both long sides follow the trunk it was sawn from.
-  const HALF = 0.8, THICK = 0.056;
-  const front = (x: number) => 0.335 + 0.03 * noise(x * 2.2 + 3, 1) + 0.012 * noise(x * 7, 4) - 0.05 * Math.max(0, Math.abs(x) - 0.6);
-  const back = (x: number) => -0.515 + 0.04 * noise(x * 1.8 + 9, 2) + 0.012 * noise(x * 8, 7) + 0.06 * Math.max(0, Math.abs(x) - 0.62);
+  const THICK = 0.056;
   const slab = new Mould({ tangent: 4 });
   const [nx, nz] = [64, 6];
   // Rounds over the edge: how far in, how far down, and the lean of its face.
@@ -172,12 +179,13 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
 
   /* ---------- Trestles and chair ---------- */
   const j = new Joiner();
+  j.at.makeTranslation(0, CABIN.floor, 0);
   const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const oak = { tint: [0.62, 0.45, 0.29] as Rgb, grey: 0.3 };
   for (const s of [-1, 1]) {
     const x = s * 0.56;
-    for (const z of [-0.36, 0.18]) j.log([V(x + s * 0.03, -0.05, z * 1.15 - 0.01), V(x, 0.3, z - 0.004), V(x - s * 0.015, TOP - 0.1, z * 0.86)], (i) => 0.044 - i * 0.004, { ...oak, moss: 0.25 }, { sides: 11, uneven: 0.07 });
-    j.board(V(0.74, 0.06, 0.075), at(x - s * 0.01, TOP - THICK - 0.03, -0.09, 0, Math.PI / 2), oak, 0.008);
+    for (const z of [-0.36, 0.18]) j.log([V(x + s * 0.03, -0.05, z * 1.15 - 0.01), V(x, 0.3, z - 0.004), V(x - s * 0.015, HIGH - 0.1, z * 0.86)], (i) => 0.044 - i * 0.004, { ...oak, moss: 0.25 }, { sides: 11, uneven: 0.07 });
+    j.board(V(0.74, 0.06, 0.075), at(x - s * 0.01, HIGH - THICK - 0.03, -0.09, 0, Math.PI / 2), oak, 0.008);
     j.log([V(x, 0.2, -0.42), V(x, 0.215, 0.24)], 0.026, oak, { sides: 9 });
   }
   j.log([V(-0.6, 0.215, -0.09), V(0, 0.2, -0.09), V(0.6, 0.215, -0.09)], 0.028, oak, { sides: 9 });
@@ -209,7 +217,7 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
     const fold = 0.016 * Math.sin(u * 21 + noise(u * 3, v * 2) * 3) * Math.min(1, Math.abs(along) * 2.4) + 0.02 * noise(u * 4, v * 5);
     const x = c.x + 0.02 + (u - 0.5) * (0.5 - 0.05 * Math.abs(along)) + 0.05 * along * Math.sin(3 * u);
     const lean = 0.4, side = along < 0 ? -1 : 1;
-    cloth.point(V(x, 0.34 + up * Math.cos(lean) + over + (along < 0 ? fold * 0.4 : 0), c.z + 0.2 + up * Math.sin(lean) + side * (0.022 * Math.min(1, Math.abs(along) * 14) + Math.abs(fold)) + (along > 0 ? along * 0.3 : 0)), V(0, 1, 0), u, v);
+    cloth.point(V(x, CABIN.floor + 0.34 + up * Math.cos(lean) + over + (along < 0 ? fold * 0.4 : 0), c.z + 0.2 + up * Math.sin(lean) + side * (0.022 * Math.min(1, Math.abs(along) * 14) + Math.abs(fold)) + (along > 0 ? along * 0.3 : 0)), V(0, 1, 0), u, v);
     if (a && b) { const k = cloth.count - 1; cloth.quad(k - cu - 2, k - cu - 1, k, k - 1); }
   }
   const plaid = document.createElement('canvas');
@@ -365,7 +373,7 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
           // To the lips: just below what is seen, and round the page if there is one.
           const low = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.15 + (camera.fov < 50 ? 0.085 : 0.018);
           mouth.set(0.012, -low, -0.15).applyQuaternion(camera.quaternion).add(camera.position);
-          beside.set(0.37, 0.98, 0.27);
+          beside.set(0.37, TOP + 0.26, 0.27);
           const a = CUP.clone().lerp(beside, up), b = beside.clone().lerp(mouth, up);
           mug.position.copy(a.lerp(b, up));
           const { y: yaw } = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');

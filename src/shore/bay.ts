@@ -10,15 +10,15 @@ import { sea } from './sea';
 import { chance, V } from './shapes';
 import { heavens, hourAt } from './sky';
 import { footings, objects, things } from './things';
+import { file } from '../files';
 
 /* The whole bay: sky, sea and sand, and everything that stands, lies, flies or runs there. */
 
 export async function bay(renderer: THREE.WebGLRenderer, calm: boolean) {
-  const base = `${import.meta.env.BASE_URL}shore/`;
-  const loader = new THREE.TextureLoader().setPath(base);
+  const loader = new THREE.TextureLoader();
   const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const load = async (file: string, colour = false, repeat = true) => {
-    const t = await loader.loadAsync(`${file}.webp`);
+  const load = async (name: string, colour = false, repeat = true) => {
+    const t = await loader.loadAsync(file(`shore/${name}.webp`));
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (colour) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = sharp;
@@ -26,7 +26,7 @@ export async function bay(renderer: THREE.WebGLRenderer, calm: boolean) {
   };
   const [clouds, foam, grains, grain, ripple, trodden, teak, linen, bark, barkNormal, scanned] = await Promise.all([
     load('clouds', false, false), load('foam'), load('sand', true), load('sand-normal'), load('ripple-normal'), load('trodden-normal'),
-    load('teak', true), load('linen-normal'), load('palm', true), load('palm-normal'), objects(base),
+    load('teak', true), load('linen-normal'), load('palm', true), load('palm-normal'), objects(),
   ]);
 
   const scene = new THREE.Scene();
@@ -143,6 +143,8 @@ export async function bay(renderer: THREE.WebGLRenderer, calm: boolean) {
       sun.target.updateMatrixWorld();
     },
     mirror: sky.mirror,
+    /** Get the shaders of the water ready. */
+    warm: water.warm,
   };
 }
 export type Bay = Awaited<ReturnType<typeof bay>>;

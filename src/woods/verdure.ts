@@ -130,8 +130,8 @@ export function verdure(air: Air, land: THREE.Texture, growth: THREE.Texture, de
           float n = soft(p * 0.9), n2 = soft(p * 0.42 + 31.0), n3 = soft(p * 0.33 + 77.0);
           float likes = ${likes};
           float k = smoothstep(SPAN * 0.5, SPAN * 0.4, length(p - centre)) * step(at.w, likes) * step(${flat ? '0.0' : '0.12'}, here.b);
-          // Few dare to grow where the reader sits.
-          ${flat ? '' : 'k *= smoothstep(1.2, 3.4, length(p - vec2(0.1, 0.2)) + n * 0.6);'}
+          // Few dare to grow before the steps.
+          ${flat ? '' : 'k *= smoothstep(0.7, 2.2, length(p - vec2(2.3, -2.1)) + n * 0.6);'}
           float turn = at.z; mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
           float tone = fract(at.w * 37.0 + at.z);
           vec3 l = position * mix(${size[0].toFixed(3)}, ${size[1].toFixed(3)}, tone) * k;

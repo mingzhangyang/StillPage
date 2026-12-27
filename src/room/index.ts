@@ -410,7 +410,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     if (thing) { use(thing.what, thing.far); return; }
     pending = null;
     if (k) void choose(k);
-    else if (walker.reading) { if (!built.atSeat(cast(e))) walker.lookAt(0, AHEAD); } else if (!walker.seated || !built.atSeat(cast(e))) void go(built.spotAt(cast(e), walker.neck));
+    else if (walker.reading) { if (!built.atSeat(cast(e))) walker.lookAt(0, AHEAD); } else if (!walker.seated || !built.atSeat(cast(e))) stroll(built.spotAt(cast(e), walker.neck));
   };
   addEventListener('pointerup', release, { signal });
   addEventListener('pointercancel', release, { signal });
@@ -560,6 +560,16 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     wake();
   };
 
+  /** Go over there, and look at what there is to see. */
+  const stroll = (to: THREE.Vector2) => {
+    const see = built.seenFrom?.(to);
+    void go(to).then(() => {
+      if (!see) return;
+      pending = () => { walker.face(see); wake(); };
+      wake();
+    });
+  };
+
   /** A click on a book: on the desk it opens; to one on a shelf the reader goes over and takes it down. */
   const choose = async (k: Pick) => {
     point(null);
@@ -594,7 +604,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   const reach = async (k: Pick) => {
     busy = true;
     const { title, line, bring } = host.about(k.volume.id);
-    const verb = bring && (bring === 'text' ? words.bring : bring);
+    const verb = (bring === 'text' ? words.bring : bring) ?? '';
     if (verb) void host.ready(k.volume.id);
     hint.classList.remove('on');
     walker.halt();
@@ -604,7 +614,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     await picks.take(k);
     holding = k;
     busy = false;
-    hold(title, line, k.volume.lang, verb, words.away);
+    hold(title, line, k.volume.lang, verb, words.away ?? '');
     wake();
   };
   /** What the card says about the thing in the hand. */
@@ -744,7 +754,7 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
     walker.lookAt(0, READING);
     busy = false;
     goOn();
-    if (gone.length) say(words.full(host.about(gone[0].volume.id).title));
+    if (gone.length && words.full) say(words.full(host.about(gone[0].volume.id).title));
     wake();
   };
   card.querySelector('.bring')!.addEventListener('click', () => void bring(), { signal });

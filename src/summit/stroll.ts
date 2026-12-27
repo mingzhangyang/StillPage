@@ -5,10 +5,10 @@ import { ways } from '../room/ways';
 import { footing, MIDDLE, ROAM, standable } from './land';
 import { TOP } from './table';
 
-/* Where one can walk on the summit: about the terrace, up into the pavilion, and down the steps to the cairn. */
+/* Where one can walk on the summit: about the terrace, over to the bell, and down the steps to the cairn. */
 
 const READING = THREE.MathUtils.degToRad(-61), DISTANCE = 0.61;
-/** Beside the seat, on the side of the pavilion. */
+/** Beside the seat, on the side of the bell. */
 const OUT = new THREE.Vector2(0.98, 0.95);
 
 export const paths: Grounds = {

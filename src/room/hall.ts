@@ -9,6 +9,8 @@ import { ALCOVE_LAMP_Y, HALL, hallLight, NAVE_LAMP_Y, PANES } from './light';
 import { type Pick, pickable } from './picks';
 import type { Kit, Place, Stage } from './place';
 import { skyAt, sunAt } from './sky';
+import { warm, warmShade } from './warm';
+import { file } from '../files';
 import { tr } from '../i18n';
 
 /*
@@ -40,11 +42,10 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   scene.background = new THREE.Color('#0c0805');
   const fog = scene.fog = new THREE.FogExp2('#1c110a', 0.028);
 
-  const base = `${import.meta.env.BASE_URL}room/`;
-  const loader = new THREE.TextureLoader().setPath(base);
+  const loader = new THREE.TextureLoader();
   const sharpest = renderer.capabilities.getMaxAnisotropy();
-  const load = async (file: string, color: boolean) => {
-    const t = await loader.loadAsync(file);
+  const load = async (name: string, color: boolean) => {
+    const t = await loader.loadAsync(file(`room/${name}`));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, sharpest);
     if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -60,8 +61,8 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
   const [deskMap, deskNormal, deskRough, wood, woodNormal, floor, leather, view, light, objects] = await Promise.all([
     load('desk.webp', true), load('desk-normal.webp', false), load('desk-rough.webp', false),
     load('wood.webp', true), load('wood-normal.webp', false), load('floor.webp', true),
-    load('leather-normal.webp', false), load('view.webp', true), hallLight(base),
-    models.loadAsync(`${base}objects.glb`),
+    load('leather-normal.webp', false), load('view.webp', true), hallLight(),
+    models.loadAsync(file('room/objects.glb')),
   ]);
 
   const { lit } = light;
@@ -447,10 +448,7 @@ async function buildHall({ renderer, camera, books, own, notebook, print }: Kit)
     scene, picks, solid, order, shelve, setLight, settled,
     useful: () => useful,
     async prepare() {
-      renderer.setRenderTarget(light.mirror);
-      const forPictures = renderer.compileAsync(scene, camera);
-      renderer.setRenderTarget(null);
-      await Promise.all([forPictures, renderer.compileAsync(scene, camera)]);
+      await Promise.all([warm(renderer, scene, camera, light.mirror), warm(renderer, scene, camera, null), warmShade(renderer, scene, camera)]);
       settled();
     },
     before(over, neck) {

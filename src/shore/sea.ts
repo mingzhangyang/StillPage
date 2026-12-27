@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { COAST, MAX_WASH, SEA_BREEZE } from './coast';
 import { ROUND, SKY } from './sky';
+import { warm } from '../room/warm';
 
 /*
  * The sea. Three things on top of each other: ripples of all lengths, each running at the speed
@@ -59,6 +60,7 @@ function ripples(renderer: THREE.WebGLRenderer) {
   const camera = new THREE.Camera();
   return {
     texture: picture.texture,
+    warm: () => warm(renderer, pass, camera, picture),
     move(clock: number): void {
       waves.forEach(({ k, steep, speed, phase }, i) => set[i].set(k.x, k.y, steep * strength, (speed * clock + phase) % 6.2831853));
       const before = renderer.getRenderTarget();
@@ -282,7 +284,7 @@ export function sea(renderer: THREE.WebGLRenderer, now: Shared, foam: THREE.Text
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   return {
-    mesh,
+    mesh, warm: small.warm,
     move(clock: number, eye: THREE.Vector3): void {
       small.move(clock);
       about.value = Math.round(eye.x / 0.36) * 0.36;

@@ -21,8 +21,10 @@ const upright = (x: number, y: number, z: number, ry = 0) => at(x, y, z, 0, ry).
 
 const LOG = 0.13, COURSE = 0.232, COURSES = 11;
 const RIDGE = { y: 5.02, z: -0.1 };
+/** The eaves over the porch, under which the reader sits. */
+export const EAVE = { z: deep + porch + 0.57, y: 2.5 };
 /** The roof, from the ridge down: in front it reaches out over the porch, less steeply. */
-const FRONT = [RIDGE, { z: 2.3, y: 3.18 }, { z: 5.02, y: 2.5 }], BACK = [RIDGE, { z: -3.05, y: 2.7 }];
+const FRONT = [RIDGE, { z: 2.3, y: 3.25 }, EAVE], BACK = [RIDGE, { z: -3.05, y: 2.7 }];
 const EAVES = wide + 0.62;
 const roofAt = (z: number) => {
   const line = z > RIDGE.z ? FRONT : BACK;
@@ -33,16 +35,16 @@ const roofAt = (z: number) => {
 };
 
 interface Hole { x: number; y: number; w: number; h: number }
-const DOOR: Hole = { x: -0.2, y: floor, w: 0.94, h: 2.02 };
+const DOOR: Hole = { x: 0, y: floor, w: 0.94, h: 2.02 };
 /** Windows, by the wall they are in: the middle of their lower edge. */
 export const PANES: { wall: 'front' | 'left' | 'right'; hole: Hole }[] = [
-  { wall: 'front', hole: { x: -1.95, y: floor + 0.82, w: 0.98, h: 0.98 } }, { wall: 'front', hole: { x: 1.12, y: floor + 0.82, w: 0.86, h: 0.98 } },
+  { wall: 'front', hole: { x: -2.8, y: floor + 0.82, w: 0.86, h: 0.98 } }, { wall: 'front', hole: { x: 2.43, y: floor + 0.82, w: 0.86, h: 0.98 } },
   { wall: 'left', hole: { x: -0.3, y: floor + 0.86, w: 0.84, h: 0.9 } },
 ];
-/** The bookcase stands on the porch, against the wall. */
-export const CASE = { x: 2.42, z: deep + 0.36, wide: 1.06, row: 0.325, rows: 5, deep: 0.27, foot: 0.09, plank: 0.024 };
-/** Where the lantern hangs. */
-export const HOOK = V(-1.06, 2.2, deep + porch - 0.42);
+/** The bookcase stands on the porch, against the wall, between the door and a window. */
+export const CASE = { x: -1.3, z: deep + 0.36, wide: 1.06, row: 0.325, rows: 5, deep: 0.27, foot: 0.09, plank: 0.024 };
+/** Where a lantern hangs from the beam over the porch, on the left as seen from the table. */
+export const HOOK = V(2.93, 1.98, deep + porch - 0.08);
 export const CHIMNEY = { x: wide + 0.42, z: -0.35, top: 5.95 };
 
 export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
@@ -152,11 +154,12 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
   /* ---------- Porch ---------- */
   const edge = deep + porch;
   for (let x = -wide - 0.12, i = 0; x < wide + 0.12; x += 0.152, i++) {
-    const worn = Math.exp(-(((x + 0.2) / 0.7) ** 2));
+    const worn = Math.exp(-((x / 0.7) ** 2));
     j.board(V(porch + 0.16, 0.034, 0.146), at(x + 0.075, floor - 0.017 + roll() * 0.003, deep + porch / 2 + 0.05, 0, Math.PI / 2 + roll.between(-0.003, 0.003)), { tint: i % 3 ? [0.52, 0.36, 0.215] : [0.45, 0.31, 0.185], grey: lerp(0.75, 0.3, worn), moss: 0.1 });
   }
   for (const [x, z, long, ry] of [[0, edge + 0.03, wide * 2 + 0.2, 0], [-wide - 0.05, deep + porch / 2, porch, Math.PI / 2], [wide + 0.05, deep + porch / 2, porch, Math.PI / 2]] as const) j.board(V(long, 0.15, 0.06), at(x, floor - 0.11, z, 0, ry), { tint: DARK, grey: 0.5, moss: 0.35 });
-  const posts = [-wide + 0.02, -1.14, 0.74, wide - 0.02];
+  // The steps lead up between the two in the middle; the table looks out between the last two.
+  const posts = [-wide + 0.02, -1.28, 1.28, wide - 0.02];
   const beamY = roofAt(edge - 0.08) - 0.29;
   for (const x of posts) {
     j.log([V(x, floor - 0.02, edge - 0.08), V(x + 0.012, floor + 0.9, edge - 0.085), V(x, beamY, edge - 0.08)], (i) => 0.085 - i * 0.006, { tint: PALE, grey: 0.4 }, { sides: 14, uneven: 0.05 });
@@ -179,13 +182,12 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
   };
   const y0 = floor;
   rail(V(posts[0], y0, edge - 0.08), V(posts[1], y0, edge - 0.08));
-  rail(V(posts[2], y0, edge - 0.08), V(posts[3], y0, edge - 0.08));
   rail(V(posts[0], y0, deep + 0.18), V(posts[0], y0, edge - 0.1));
   rail(V(posts[3], y0, deep + 0.18), V(posts[3], y0, edge - 0.1));
   // Two steps of split logs.
   for (const [y, z] of [[0.36, edge + 0.165], [0.2, edge + 0.495]]) {
-    for (const k of [-1, 1]) j.board(V(1.66, 0.05, 0.155), at(-0.2, y - 0.025, z + k * 0.08), { tint: [0.5, 0.35, 0.21], grey: 0.55, moss: 0.25 }, 0.008);
-    for (const s of [-1, 1]) j.board(V(0.3, y + 0.1, 0.07), at(-0.2 + s * 0.68, (y - 0.05) / 2 - 0.05, z, 0, Math.PI / 2), { tint: DARK, grey: 0.5, moss: 0.4 });
+    for (const k of [-1, 1]) j.board(V(1.66, 0.05, 0.155), at(DOOR.x, y - 0.025, z + k * 0.08), { tint: [0.5, 0.35, 0.21], grey: 0.55, moss: 0.25 }, 0.008);
+    for (const s of [-1, 1]) j.board(V(0.3, y + 0.1, 0.07), at(DOOR.x + s * 0.68, (y - 0.05) / 2 - 0.05, z, 0, Math.PI / 2), { tint: DARK, grey: 0.5, moss: 0.4 });
   }
 
   /* ---------- Door ---------- */
@@ -216,7 +218,7 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
     glass.quad(first, first + 1, first + 2, first + 3);
     // Shutters, each with a hole in the shape of a leaf, or so it looks from afar.
     for (const s of [-1, 1]) {
-      if (n === 1 && s > 0) continue; // the bookcase stands there
+      if (!n) continue; // between the bookcase and the corner there is no room for them
       const cx = x + s * (w / 2 + 0.11 + w / 4);
       for (let i = 0; i < 3; i++) put(V(h + 0.04, w / 6 - 0.004, 0.024), upright(cx + (i - 1) * (w / 6), y + h / 2, 0.165 + 0.004 * (i % 2)), PAINT);
       for (const k of [-1, 1]) put(V(w / 2 - 0.03, 0.06, 0.018), at(cx, y + h / 2 + k * h * 0.33, 0.187), PAINT);
@@ -252,10 +254,10 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
     s.log([from, V(0, 0, 0), to], r, f, { sides: 5, uneven: 0.14 });
     j.mould.add(s.mould, new THREE.Matrix4());
   };
-  for (let row = 0, y = floor; row < 8; row++) {
+  for (let row = 0, y = floor; row < 5; row++) {
     const r = 0.062;
     for (let i = 0; i < 9 - (row % 2); i++) {
-      const x = -3.0 + r + i * r * 2 + (row % 2) * r;
+      const x = -3.4 + r + i * r * 2 + (row % 2) * r;
       billet(at(x, y + r, deep + 0.38, 0, Math.PI / 2 + roll.between(-0.06, 0.06)).multiply(new THREE.Matrix4().makeRotationX(roll() * 7)), r * roll.between(0.9, 1.08), roll.between(0.36, 0.42), { tint: roll() < 0.6 ? PALE : [0.62, 0.44, 0.27], grey: 0.12, shade: 0.8 });
     }
     y += r * 1.76;
@@ -298,7 +300,7 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
   const iron: Finish = { tint: [0.035, 0.032, 0.03], grey: 0 };
   for (const y of [0.32, 1.66]) irons.board(V(0.62, 0.045, 0.008), at(DOOR.x + DOOR.w / 2 - 0.34, floor + y, deep + 0.057), iron, 0.002);
   irons.log([V(DOOR.x - 0.36, floor + 0.93, deep + 0.05), V(DOOR.x - 0.36, floor + 0.95, deep + 0.1), V(DOOR.x - 0.36, floor + 1.08, deep + 0.1), V(DOOR.x - 0.36, floor + 1.1, deep + 0.05)], 0.008, iron, { sides: 7 });
-  irons.log([V(HOOK.x, beamY + 0.03, HOOK.z + 0.01), V(HOOK.x, HOOK.y + 0.3, HOOK.z)], 0.005, iron, { sides: 5 });
+  irons.log([V(HOOK.x, beamY + 0.03, HOOK.z + 0.02), V(HOOK.x, HOOK.y + 0.29, HOOK.z + 0.02)], 0.005, iron, { sides: 5 });
   irons.board(V(0.13, 0.085, 0.03), at(haft.x - 0.085, haft.y + 0.028, haft.z, 0, 0, 0.75), { tint: [0.16, 0.155, 0.15], grey: 0 }, 0.012);
   irons.log([V(0, 0, 0), V(0, 0.001, 0)].map((p) => p.add(V(CHIMNEY.x, CHIMNEY.top + 0.02, CHIMNEY.z))), 0.13, iron, { sides: 12 });
 
@@ -322,7 +324,7 @@ export function cabin(air: Air, wood: THREE.Material, { pile }: Mason) {
   course(V(-wide, 0, deep), V(-wide, 0, -deep), Math.PI / 2);
   course(V(-wide, 0, -deep), V(wide, 0, -deep), 0);
   course(V(wide, 0, -deep), V(wide, 0, deep), Math.PI / 2);
-  for (const x of [-wide + 0.05, -1.7, 1.3, wide - 0.05]) for (let r = 0; r < 2; r++) bed(x, 0.0 + r * 0.22, edge - 0.1, 0.19, 1.2, roll() * 3, 0.85);
+  for (const x of [-wide + 0.05, -1.28, 1.28, wide - 0.05]) for (let r = 0; r < 2; r++) bed(x, 0.0 + r * 0.22, edge - 0.1, 0.19, 1.2, roll() * 3, 0.85);
   // Broad at its foot where the hearth is, and drawn in above.
   const half = (y: number) => ({ x: lerp(0.46, 0.31, clamp((y - 1.5) / 1)), z: lerp(0.78, 0.36, clamp((y - 1.5) / 1)) });
   for (let y = 0; y < CHIMNEY.top; y += 0.185) {

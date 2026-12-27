@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLSL3 } from 'three';
+import { warm } from './warm';
 
 /* Pictures worked out dot by dot, with nothing in them but a sheet that fills the view. */
 
@@ -17,6 +18,10 @@ export function sheet(options: THREE.ShaderMaterialParameters) {
   scene.add(mesh);
   return { scene, material, uniforms: material.uniforms };
 }
+
+/** Get the shaders of these ready, to paint them into a picture, or on the screen. */
+export const warmSheets = (renderer: THREE.WebGLRenderer, all: { scene: THREE.Scene }[], into: THREE.WebGLRenderTarget | null): Promise<unknown> =>
+  Promise.all(all.map(({ scene }) => warm(renderer, scene, eye, into)));
 
 /** Paint it `into` a picture, or into one layer of a solid one, over what is there already if `clear` is false. */
 export function paint(renderer: THREE.WebGLRenderer, what: { scene: THREE.Scene }, into: THREE.WebGLRenderTarget | THREE.WebGL3DRenderTarget, { clear = true, layer = 0 } = {}): void {

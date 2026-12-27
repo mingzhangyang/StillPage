@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Sky, sunAt } from './sky';
+import { file } from '../files';
 
 /*
  * Light for the hall. Lamps close by are drawn exactly, with the shadow of each shelf
@@ -208,12 +209,12 @@ async function unzip(url: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
-/** `base`: folder with the files made by scripts/light/bake.sh. */
-export async function hallLight(base: string) {
+/** From the files made by scripts/light/bake.sh. */
+export async function hallLight() {
   const pictures = new THREE.TextureLoader();
   const [sheets, skySheet, volume, open, chairs] = await Promise.all([
-    pictures.loadAsync(`${base}light.webp`), pictures.loadAsync(`${base}light-sky.webp`),
-    unzip(`${base}light-air.bin`), unzip(`${base}light-sky.bin`), unzip(`${base}light-chairs.bin`),
+    pictures.loadAsync(file('room/light.webp')), pictures.loadAsync(file('room/light-sky.webp')),
+    unzip(file('room/light-air.bin')), unzip(file('room/light-sky.bin')), unzip(file('room/light-chairs.bin')),
   ]);
   for (const t of [sheets, skySheet]) {
     t.flipY = false;

@@ -4,7 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
 import { Matrix4, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Vector3, Vector4 } from 'three';
 
-let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
+let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp, porch;
 /** The parts of every book. */
 const texts = {};
 before(async () => {
@@ -13,7 +13,7 @@ before(async () => {
     server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true },
   });
   const load = name => vite.ssrLoadModule(`/src/${name}.ts`);
-  [notebooks, { library }, { lengths }, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'turn', 'room/leaf', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll'].map(load));
+  [notebooks, { library }, { lengths }, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, { paths }, height, hoursUp, { paths: waysUp }, porch] = await Promise.all(['notebooks', 'library', 'lengths', 'places', 'desk', 'page', 'turn', 'room/leaf', 'ambience', 'room/sky', 'room/light', 'shore/coast', 'shore/sky', 'shore/stroll', 'woods/land', 'woods/sky', 'woods/stroll', 'summit/land', 'summit/hours', 'summit/stroll', 'woods/cabin'].map(load));
   for (const { id } of library) texts[id] = await Promise.all(lengths[id].map((_, i) => readFile(new URL(`../public/books/${id}.${i}.txt`, import.meta.url), 'utf8')));
 });
 after(() => vite.close());
@@ -758,6 +758,22 @@ test('exposure settles in one frame with reduced motion and at the same rate at 
   }
 });
 
+test('bent over a book on a table out of doors one sees nothing else, whatever the window; looking up, one does', async () => {
+  const [{ fills }, { Walker }, woods, summit] = await Promise.all(['room/fills', 'room/walk', 'woods/table', 'summit/table'].map(name => vite.ssrLoadModule(`/src/${name}.ts`)));
+  for (const [grounds, { BOARD, TOP }] of [[paths, woods], [waysUp, summit]]) {
+    for (const [w, h] of [[1280, 720], [1440, 900], [1024, 768], [3440, 1440], [844, 390], [390, 844], [820, 1180]]) {
+      const camera = new PerspectiveCamera(40, 1, 0.05, 400), walker = new Walker(camera, grounds);
+      walker.resize(w, h);
+      const seen = pitch => { walker.sitDown(pitch); return fills(camera, BOARD, TOP); };
+      assert.ok(seen(grounds.reading), `${w} × ${h}`);
+      for (const pitch of [grounds.ahead, -0.35, 0, 0.6]) assert.ok(!seen(pitch), `${w} × ${h}, ${pitch}`);
+      // Between the two there is one moment from which on more is to be seen.
+      const rising = Array.from({ length: 60 }, (_, i) => seen(grounds.reading + (i / 59) * (grounds.ahead - grounds.reading)));
+      assert.ok(!rising.slice(rising.indexOf(false)).includes(true));
+    }
+  }
+});
+
 test('the sun comes in through the windows, but never onto the desk', () => {
   const { HALL, PANES } = light;
   /** Is the sun seen from here? As in light.ts, but for bars, bookcases and chairs. */
@@ -935,11 +951,24 @@ test('nothing stands on the paths, in the brook, in the cabin or where the reade
   for (const { x, z } of [...young, ...rocks]) assert.ok(Math.hypot(x, z) > 1.6);
 });
 
+test('the table and the chair stand on the porch of the cabin, under its eaves, and look out', () => {
+  const { CABIN, footing, toCabin } = land;
+  // The corners of the table, and the chair with its back to the wall.
+  for (const [x, z] of [[-0.8, -0.55], [0.8, -0.55], [0.8, 0.35], [-0.8, 0.35], [-0.35, 1.4], [0.35, 1.4]]) {
+    const [a, b] = toCabin(x, z), where = `${x}, ${z}`;
+    assert.ok(Math.abs(a) < CABIN.wide && b > CABIN.deep + 0.3 && b < CABIN.deep + CABIN.porch, `on the porch at ${where}`);
+    assert.ok(b < porch.EAVE.z - 0.5, `under the roof at ${where}`);
+    assert.equal(footing(x, z), CABIN.floor);
+  }
+  assert.ok(toCabin(0, -5)[1] > toCabin(0, 0)[1], 'the wall is behind the reader');
+  assert.ok(paths.seat.y > CABIN.floor + 1 && paths.seat.y < porch.EAVE.y - 0.4);
+});
+
 test('the reader can walk from the table to the books, over the bridge and into the glade', () => {
   const { BRIDGE, CABIN, footing, fromCabin, GLADE, standable } = land;
   const start = paths.out.clone(), at = (x, z) => paths.keepClear(start.clone().set(x, z), null);
   assert.ok(standable(start.x, start.y));
-  const shelf = at(...fromCabin(2.3, CABIN.deep + CABIN.porch - 0.74));
+  const shelf = at(...fromCabin(porch.CASE.x, CABIN.deep + 1.26));
   assert.ok(Math.abs(footing(shelf.x, shelf.y) - CABIN.floor) < 0.01, 'on the porch');
   for (const goal of [shelf, at(BRIDGE.x, BRIDGE.z), at(BRIDGE.x + 9 * BRIDGE.dx, BRIDGE.z + 9 * BRIDGE.dz), at(GLADE.x, GLADE.z), at(20, -50), at(-38, -20)]) {
     const way = paths.findWay(start, goal);
@@ -1010,18 +1039,19 @@ test('on the summit the sun comes from behind on the left, and sets beside the m
   assert.deepEqual(hourAt(24), hourAt(0));
 });
 
-test('from the table one can walk to the books, the bell and the cairn, and nowhere over the brink', () => {
-  const { BELL, CAIRN, CASE, footing, fromPavilion, KNOLL, PAVILION, standable } = height;
+test('from the table one can walk to the bell and the cairn, and nowhere over the brink', () => {
+  const { BELL, CAIRN, footing, KNOLL, standable, TO_RING } = height;
   const start = waysUp.out.clone(), at = (x, z) => waysUp.keepClear(start.clone().set(x, z), null);
   assert.ok(standable(start.x, start.y), 'getting up');
   assert.ok(!standable(0, 0) && !standable(waysUp.seat.x, waysUp.seat.z));
-  const books = at(...fromPavilion(CASE.x, CASE.z + 0.86)), bell = at(...fromPavilion(BELL.x + 0.12, BELL.z + 1.22)), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
-  assert.ok(Math.abs(footing(books.x, books.y) - PAVILION.floor) < 0.01, 'in the pavilion');
-  assert.ok(Math.hypot(...[bell.x, bell.y].map((v, i) => v - fromPavilion(BELL.x, BELL.z)[i])) < 1.5, 'beside the bell');
+  const bell = at(...TO_RING), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
+  assert.ok(Math.hypot(bell.x - BELL.x, bell.y - BELL.z) < 1.5, 'beside the bell');
+  assert.ok(!standable(BELL.x, BELL.z), 'through the bell');
+  assert.ok(Math.abs(footing(BELL.x, BELL.z)) < 0.05, 'the bell stands on level ground');
   assert.ok(Math.abs(footing(cairn.x, cairn.y) - KNOLL.y) < 0.3, 'on the knoll');
   // Whoever wants to go out over the clouds stops at the edge.
-  const goals = [books, bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];
-  for (const goal of goals) for (const [here, there] of [[start, goal], [goal, books]]) {
+  const goals = [bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];
+  for (const goal of goals) for (const [here, there] of [[start, goal], [goal, bell]]) {
     const way = waysUp.findWay(here.clone(), there.clone());
     if (here.distanceTo(there) > 0.01) assert.ok(way.at(-1).distanceTo(there) < 0.8, `${there.toArray()} ends at ${way.at(-1)?.toArray()}`);
     let from = here, high = footing(from.x, from.y);
@@ -1037,6 +1067,28 @@ test('from the table one can walk to the books, the bell and the cairn, and nowh
       from = to;
     }
   }
+});
+
+test('the tent is pitched beside the table: on level ground, away from the brink, and not before the mountains', () => {
+  const { AT_TENT, beyond, footing, standable, TENT, toTent } = height;
+  const [c, s] = [Math.cos(TENT.turn), Math.sin(TENT.turn)];
+  const out = (x, z) => [TENT.x + x * c + z * s, TENT.z - x * s + z * c];
+  const eye = waysUp.seat;
+  for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) {
+    const here = out(x * TENT.wide, z * TENT.long);
+    toTent(...here).forEach((v, i) => assert.ok(Math.abs(v - [x * TENT.wide, z * TENT.long][i]) < 1e-9));
+    assert.ok(beyond(...here) < -0.6, `${here} is ${beyond(...here)} from the brink`);
+    assert.ok(Math.abs(footing(...here)) < 0.06, `${footing(...here)} at ${here}`);
+    assert.ok(!standable(...here), 'through the canvas');
+    const aside = Math.atan2(here[0] - eye.x, eye.z - here[1]) * 180 / Math.PI, far = Math.hypot(here[0] - eye.x, here[1] - eye.z);
+    assert.ok(aside > 27, `${aside} degrees from straight ahead`);
+    if (!x) assert.ok(Math.atan2(TENT.high - eye.y, far) * 180 / Math.PI < 1.5, 'as high as the horizon');
+  }
+  assert.ok(Math.hypot(TENT.x, TENT.z) < 4.5, 'beside the table');
+  // One can go and look in at the door.
+  assert.ok(standable(...AT_TENT) && toTent(...AT_TENT)[1] > TENT.long);
+  const way = waysUp.findWay(waysUp.out.clone(), waysUp.out.clone().set(...AT_TENT));
+  assert.ok(way.at(-1).distanceTo(waysUp.out.clone().set(...AT_TENT)) < 0.5);
 });
 
 test('step by step one gets down the stairs to the knoll, and up again', () => {
