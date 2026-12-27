@@ -34,12 +34,14 @@ export function smoothly(air: Air, more: THREE.ShaderMaterialParameters = {}): T
         vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(cameraPosition - vWorld), r = reflect(-v, n);
         float open = openAt(vWorld.xz), toSun = dot(n, sunWay), s = sunAt(vWorld, n);
         vec3 c = vTint * (0.93 + 0.14 * soft2(vWorld.xz * 160.0 + vWorld.y * 90.0));
-        vec3 l = c * (sunLight * s * (max(toSun, 0.0) + vSheen.z * 0.35 * max(0.0, 0.6 - toSun)) + skyOn(vWorld, n) + lampsOn(vWorld, n));
+        vec3 lamp = lampsOn(vWorld, n);
+        vec3 l = c * (sunLight * s * (max(toSun, 0.0) + vSheen.z * 0.35 * max(0.0, 0.6 - toSun)) + skyOn(vWorld, n) + lamp);
         float f0 = 0.045, edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 sharp = mirrored(r, open), blurred = skyOn(vWorld, r);
         vec3 seen = mix(blurred, sharp, vSheen.x);
         // The table shines back from below.
-        seen = mix(vec3(0.12, 0.07, 0.035) * skyOn(vWorld, vec3(0, 1, 0)), seen, smoothstep(-0.25, 0.05, r.y));
+        vec3 table = vec3(0.19, 0.11, 0.055) * (skyOn(vWorld, vec3(0, 1, 0)) + lamp);
+        seen = mix(table, seen, smoothstep(-0.32, 0.12, r.y));
         float narrow = mix(14.0, 900.0, vSheen.x * vSheen.x);
         vec3 spark = sunLight * s * pow(max(dot(r, sunWay), 0.0), narrow) * mix(0.5, 14.0, vSheen.x);
         for (int i = 0; i < 2; i++) { vec3 to = lampAt[i].xyz - vWorld; float d = length(to); spark += lampLight[i] * pow(max(dot(r, to / d), 0.0), mix(12.0, 260.0, vSheen.x)) * mix(0.6, 8.0, vSheen.x) / (0.05 + d * d) * 0.12; }
@@ -338,7 +340,7 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
   place();
   steam();
   return {
-    group,
+    group, surface: top.material,
     /** The lantern, 0 to 1. */
     burn: light.burn,
     /** Drink some, or pour some more: what is heard of it, or null while the hands are busy. */

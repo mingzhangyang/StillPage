@@ -64,7 +64,8 @@ export function table({ rock, smooth }: Matters, clock: THREE.IUniform<number>) 
     cloth.point(shape(u, v), V(0, 1, 0), u * 0.5 + 0.5, v * 2.9);
     if (a && b) { const c = cloth.count - 1; cloth.quad(c - 1, c, c - NU - 1, c - NU - 2); }
   }
-  add(new THREE.Mesh(cloth.geometry(true), indigo()));
+  const surface = indigo();
+  add(new THREE.Mesh(cloth.geometry(true), surface));
 
   /* ---------- The lantern ---------- */
   const still = new Mould(FINE), O = V(0, 0, 0), PAINT: Make = { tint: [0.02, 0.042, 0.036], sheen: [0.5, 0, 0] };
@@ -104,11 +105,11 @@ export function table({ rock, smooth }: Matters, clock: THREE.IUniform<number>) 
   // It lights the page from a little higher up than it burns.
   lamp.position.copy(FLAME).add(V(0, 0.13, 0));
   group.add(lamp);
-  return { group, lamp, burn(strength: number, brightness: number): void { on.value = strength * brightness; fire.visible = strength > 0.01; } };
+  return { group, surface, lamp, burn(strength: number, brightness: number): void { on.value = strength * brightness; fire.visible = strength > 0.01; } };
 }
 
 /** Cloth tied and dyed: rings of white dots in the blue, and a border. */
-function indigo(): THREE.Material {
+function indigo(): THREE.MeshStandardMaterial {
   const W = 256, H = 512, canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const pen = canvas.getContext('2d')!;

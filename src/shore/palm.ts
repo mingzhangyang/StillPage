@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground } from './coast';
+import { ground, SEA_BREEZE } from './coast';
 import type { Matters } from './matter';
 import { chance, mark, merge, rod, V } from './shapes';
 
@@ -9,15 +9,15 @@ import { chance, mark, merge, rod, V } from './shapes';
  * all of it sways, the more so the farther it is from the trunk.
  */
 
-const SWAY = `
+const SWAY = `${SEA_BREEZE}
 attribute vec4 sway; // how far it gives, its own rhythm, and which way is out
 uniform float clock; uniform float wind;
 vec3 swayed(vec3 p) {
-  float gust = 0.6 + 0.4 * sin(clock * 0.31 + sway.y * 0.2) * sin(clock * 0.17 + 1.0);
+  float gust = gustAt(p.xz, onshore, clock - 0.12 * sway.x);
   float a = clock * 1.15 + sway.y, b = clock * 2.7 + sway.y * 1.9 + p.x * 0.8;
   float give = sway.x * wind * gust;
   p.y += give * (0.055 * sin(a) + 0.018 * sin(b));
-  p.xz += vec2(-0.05, 0.075) * give * (0.8 + 0.6 * sin(a * 0.73 + 0.6)) + vec2(-sway.w, sway.z) * give * 0.022 * sin(b * 1.31);
+  p.xz += onshore * 0.09 * give * (0.8 + 0.6 * sin(a * 0.73 + 0.6)) + vec2(-sway.w, sway.z) * give * 0.022 * sin(b * 1.31);
   return p;
 }`;
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLSL3 } from 'three';
 import { card, CELLS, LEAF, type Limb, pineLimb, thin, wooden } from '../room/growth';
-import { AIR, type Air, plain } from './air';
+import { AIR, type Air, plain, WOOD_WIND } from './air';
 import { clamp, dice, type Dice, type Kind, type Tree } from './land';
 import { Mould, stem, V, type V3 } from './shapes';
 
@@ -188,14 +188,14 @@ function limbCard(m: Mould, kindN: number, limb: number, top: boolean, at: THREE
   m.add(part, at, change);
 }
 
-const WIND = /* glsl */`
+const WIND = /* glsl */`${WOOD_WIND}
 vec3 blow(vec3 p, vec3 foot, float flex, float beat) {
   float h = max(p.y - foot.y, 0.0);
-  float gust = 0.55 + 0.45 * sin(clock * 0.31 + foot.x * 0.09 + foot.z * 0.07);
-  float t = clock * 1.05 + foot.x * 0.13 + foot.z * 0.17;
-  vec2 sway = vec2(sin(t) + 0.4 * sin(t * 2.3 + 1.0), 0.6 * sin(t * 0.83 + 2.0)) * h * h * 0.00055;
-  vec3 flutter = vec3(sin(clock * 2.1 + beat * 6.3 + p.y * 1.3), sin(clock * 2.7 + beat * 9.0 + p.x), sin(clock * 1.9 + beat * 5.0 + p.z)) * flex * 0.022;
-  return p + (vec3(sway.x, 0.0, sway.y) + flutter) * wind * gust;
+  // The trunk is fixed at the ground. The crown lags behind the lighter tips.
+  vec2 sway = bendInWind(foot.xz, clock - min(0.48, h * 0.024));
+  vec3 flutter = sin(clock * vec3(2.1, 2.7, 1.9) + beat * vec3(6.3, 9.0, 5.0) + p.yxz);
+  p.xz += sway * (h * h * 0.00062 * wind);
+  return p + flutter * (flex * wind * 0.024 * (0.2 + 0.8 * length(sway)));
 }
 `;
 export const LEAFLIGHT = /* glsl */`
@@ -480,12 +480,15 @@ export function forest(air: Air, growth: THREE.Texture, bark: THREE.DataArrayTex
     in vec4 look; in vec4 part;
     out vec2 vUv; out vec3 vWorld; flat out vec4 vLook; flat out vec3 vSide, vTo; flat out float vKind;
     uniform vec3 sunWay;
+    uniform float clock, wind;
+    ${WIND}
     void main() {
       vec3 foot = instanceMatrix[3].xyz;
       vec3 to = ${toSun ? 'sunWay' : 'cameraPosition - foot'}; to.y = 0.0; to = normalize(to);
       vec3 side = vec3(to.z, 0.0, -to.x);
       vec2 size = vec2(part.x, part.y) * length(instanceMatrix[1].xyz);
       vWorld = foot + side * position.x * size.x + vec3(0.0, position.y * size.y - 0.2, 0.0);
+      ${toSun ? '' : 'vWorld = blow(vWorld, foot, 0.0, 0.0);'}
       vec2 cell = vec2(mod(part.z, ${TREE_ATLAS.cols}.0), floor(part.z / ${TREE_ATLAS.cols}.0));
       vUv = (cell + vec2(position.x * 0.5 + 0.5, position.y)) / vec2(${TREE_ATLAS.cols}.0, ${TREE_ATLAS.rows}.0);
       vLook = look; vSide = side; vTo = to; vKind = part.w;

@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'vite';
+import { Matrix4, MeshStandardMaterial, PerspectiveCamera, ShaderLib, Vector3, Vector4 } from 'three';
 
 let vite, notebooks, library, lengths, places, desk, page, turning, leaves, ambience, sky, light, coast, heaven, stroll, land, hours, paths, height, hoursUp, waysUp;
 /** The parts of every book. */
@@ -312,6 +313,99 @@ test('in type of another size a book is divided anew, from the same place on', (
   turning.fit(small, 1.35);
   turning.fit(asked, 1.35);
   assert.ok(small.page > 280 && small.page % 2 === 0 && asked.page === 200);
+});
+
+test('paper moves from right to left by character position, including across part boundaries', async () => {
+  const { tiltOf } = await vite.ssrLoadModule('/src/room/picks.ts');
+  const { sizeOf, BOARD } = await vite.ssrLoadModule('/src/room/books.ts');
+  const { pageHeight } = await vite.ssrLoadModule('/src/room/furniture.ts');
+  for (const [n, { id, lang }] of library.entries()) {
+    const size = sizeOf(n, lang), h = size.x / 2, width = size.z - 0.003;
+    let previous = 0;
+    for (const [part, length] of lengths[id].entries()) {
+      assert.equal(places.fractionRead(id, { part, at: 0 }), previous);
+      const end = places.fractionRead(id, { part, at: length });
+      assert.ok(end > previous);
+      previous = end;
+    }
+    assert.equal(previous, 1);
+    assert.equal(tiltOf(size, 0.5), 0);
+    assert.ok(tiltOf(size, 0) > 0);
+    assert.equal(tiltOf(size, 0), -tiltOf(size, 1));
+    for (const t of [0, 0.1, 0.5, 0.9, 1]) {
+      const thinnest = pageHeight(t, h) - width * t * Math.sin(tiltOf(size, 0));
+      assert.ok(thinnest > BOARD, id);
+    }
+  }
+});
+
+test('contact follows the covers on a flat or leaning rest and clears when the book leaves', async () => {
+  const { bookContact } = await vite.ssrLoadModule('/src/room/contact.ts');
+  for (const slope of [0, 50 * Math.PI / 180]) {
+    const rest = new Matrix4().makeRotationX(slope).setPosition(0, 0.72, 0);
+    const wood = new MeshStandardMaterial();
+    wood.onBeforeCompile = function (s) { s.uniforms.grain = { value: this.roughness }; };
+    const original = wood.customProgramCacheKey();
+    const contact = bookContact(wood, rest.clone().invert());
+    assert.notEqual(original, wood.customProgramCacheKey());
+    const shader = { ...ShaderLib.standard, uniforms: {} };
+    wood.onBeforeCompile(shader);
+    const { cover, toDesk, grain } = shader.uniforms;
+    assert.equal(grain.value, wood.roughness);
+    assert.match(shader.fragmentShader, /reflectedLight\.indirectDiffuse \*=/);
+    assert.match(shader.fragmentShader, /reflectedLight\.indirectSpecular \*=/);
+    assert.equal(cover.value.x, 0);
+    const size = new Vector3(0.038, 0.28, 0.19);
+    contact(size);
+    const edge = new Vector3(size.z, 0, size.y / 2).applyMatrix4(rest).applyMatrix4(toDesk.value);
+    assert.ok(edge.distanceTo(new Vector3(cover.value.x, 0, cover.value.y)) < 1e-8);
+    assert.equal(cover.value.z, 1);
+    contact(size, 0.08);
+    assert.ok(cover.value.z > 0 && cover.value.z < 1);
+    contact(size, 1);
+    assert.deepEqual(cover.value.toArray(), [size.z, size.y / 2, 0]);
+    contact(null);
+    assert.equal(cover.value.length(), 0);
+  }
+});
+
+test('ink and selectable text project to the same pixels at either end of a book', async () => {
+  const { sheetOf, tiltOf } = await vite.ssrLoadModule('/src/room/picks.ts');
+  const { placeText } = await vite.ssrLoadModule('/src/room/text.ts');
+  const size = new Vector3(0.042, 0.28, 0.196);
+  for (const [w, h] of [[1280, 800], [390, 844]]) for (const slope of [0, 50 * Math.PI / 180]) {
+    const camera = new PerspectiveCamera(45, w / h, 0.01, 20);
+    camera.position.set(0.06, 0.42, 0.3);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    const rest = new Matrix4().makeRotationX(slope);
+    for (const fraction of [0, 0.5, 1]) {
+      const sheet = sheetOf(size, tiltOf(size, fraction));
+      const el = { style: {} };
+      placeText(el, page.SPREAD, sheet, camera, w, h, rest);
+      const css = new Matrix4().fromArray(el.style.transform.slice(9, -1).split(',').map(Number));
+      for (const u of [0, 0.25, 0.75, 1]) for (const v of [0, 0.5, 1]) {
+        const p = new Vector3((u - 0.5) * sheet.width, 0, (v - 0.5) * sheet.height);
+        p.applyAxisAngle(new Vector3(0, 0, 1), sheet.tilt);
+        p.y += sheet.y;
+        p.applyMatrix4(rest).project(camera);
+        const q = new Vector4(page.SPREAD.width * u, page.SPREAD.height * v, 0, 1).applyMatrix4(css);
+        assert.ok(Math.abs(q.x / q.w - (1 + p.x) * w / 2) < 0.05);
+        assert.ok(Math.abs(q.y / q.w - (1 - p.y) * h / 2) < 0.05);
+      }
+    }
+  }
+});
+
+test('a turning leaf follows the resting profile on both sides, including the outer curl', async () => {
+  const { ALONG, pageHeight, PAPER_Y, INK_GAP } = await vite.ssrLoadModule('/src/room/furniture.ts');
+  for (const h of [0.0085, 0.0145, 0.0225]) for (const way of [0, 1]) {
+    const a = leaves.leafAt(way, 0, { width: 0.18, height: 0.26, thick: h / PAPER_Y });
+    ALONG.forEach((t, i) => {
+      assert.ok(Math.abs(a[3 * i] - (way ? -1 : 1) * t * 0.18) < 1e-7);
+      assert.ok(Math.abs(a[3 * i + 1] - pageHeight(t, h) - 2 * INK_GAP) < 1e-7);
+    });
+  }
 });
 
 test('a leaf lies flat on either side, and on its way neither stretches nor goes through the pages', () => {
@@ -642,6 +736,28 @@ test('the light changes little by little all day, and the shorter way round the 
   near(between(17.2, 17.2, 1), 17.2);
 });
 
+test('exposure settles in one frame with reduced motion and at the same rate at different frame rates', async () => {
+  const { Exposure } = await vite.ssrLoadModule('/src/room/picture.ts');
+  const eye = new Exposure();
+  eye.adapt(false, 1.2, 0);
+  assert.deepEqual([eye.close, eye.gain], [0, 1.2]);
+  eye.adapt(true, 0.65, 0);
+  assert.deepEqual([eye.close, eye.gain], [1, 0.65]);
+
+  const samples = [24, 60, 120].map(hz => {
+    const looking = new Exposure();
+    looking.adapt(true, 0.65, 0);
+    for (let i = 0; i < hz / 4; i++) looking.adapt(false, 1.2, 1 / hz);
+    assert.ok(looking.gain > 0.65 && looking.gain < 1.2);
+    assert.ok(looking.close > 0 && looking.close < 1);
+    return looking;
+  });
+  for (const { close, gain } of samples) {
+    assert.ok(Math.abs(close - samples[0].close) < 1e-10);
+    assert.ok(Math.abs(gain - samples[0].gain) < 1e-10);
+  }
+});
+
 test('the sun comes in through the windows, but never onto the desk', () => {
   const { HALL, PANES } = light;
   /** Is the sun seen from here? As in light.ts, but for bars, bookcases and chairs. */
@@ -733,8 +849,23 @@ test('the sand runs on without a step, and no wave reaches the lounger', () => {
     for (let z = waterline(x) - 40; z < 60; z += 0.05) assert.ok(Math.abs(ground(x, z) - ground(x, z + 0.05)) < 0.045, `a step at ${x}, ${z}`);
     assert.ok(ground(x, waterline(x) - 1) < 0 && ground(x, waterline(x) + 1) > 0);
   }
-  for (let clock = 0; clock < 700; clock += 0.31) for (const x of [-50, -7, 0, 12, 44]) assert.ok(reachOf(x, clock) < 5.8);
+  for (let clock = 0; clock < 700; clock += 0.31) for (const x of [-50, -7, 0, 12, 44]) assert.ok(reachOf(x, clock) < coast.MAX_WASH);
   assert.ok(outAt(0, -2) < -7);
+});
+
+test('the sound of a breaker precedes the same wave washing up the beach', () => {
+  const { breaking, breakLead, reachOf, REACH } = coast;
+  assert.ok(breakLead(0.4) < breakLead(1.25));
+  for (let x = -REACH; x <= REACH; x += 8) {
+    for (const { size, after } of breaking(x, 0, 300)) {
+      const arrival = after + breakLead(size);
+      const peak = arrival + 7.4 * 0.32;
+      const high = reachOf(x, peak);
+      assert.ok(Math.abs(high - (1.2 + 3.3 * size)) < 1e-8);
+      assert.ok(reachOf(x, peak - 0.5) < high);
+      assert.ok(reachOf(x, peak + 0.5) < high);
+    }
+  }
 });
 
 test('every wave is heard once, whichever way the time is cut', () => {
@@ -841,6 +972,22 @@ test('whoever walks on blindly through the woods is led round what stands there'
 });
 
 /* ---------- The summit ---------- */
+
+test('clouds keep travelling down the valley while small curls rise and fall without drifting away', async () => {
+  const { cloudDrift } = await vite.ssrLoadModule('/src/summit/clouds.ts');
+  const flow = new Vector4(), previous = new Vector4();
+  cloudDrift(0, previous);
+  assert.deepEqual(previous.toArray(), [0, 0, 0, 0]);
+  for (let i = 1; i <= 3600; i++) {
+    cloudDrift(i / 3, flow);
+    const speed = (flow.x - previous.x) * 3;
+    assert.ok(speed > 2 && speed < 4.5 && flow.y > previous.y);
+    assert.ok(Math.abs(flow.z) < 8 && Math.abs(flow.w) < 5);
+    previous.copy(flow);
+  }
+  cloudDrift(1200, flow);
+  assert.ok(previous.equals(flow));
+});
 
 test('on the summit the sun comes from behind on the left, and sets beside the mountains', () => {
   const { sunAt, moonAt, hourAt } = hoursUp;

@@ -19,17 +19,31 @@ const FALL = 1 / (2 * 6371000 * (7 / 6));
 /** The floor of the valleys, in metres below the terrace. */
 const FLOOR = -440;
 
+/**
+ * Cloud displacement in metres. Integrate the varying wind analytically so
+ * slow frames and pauses do not change the path. The last two components are
+ * bounded crosswind shear and lift for the smaller curls.
+ */
+export function cloudDrift(t: number, out: THREE.Vector4): void {
+  out.set(
+    3.4 * t + 8 * Math.sin(t * 0.078) + 1.1 * Math.sin(t * 0.31),
+    1.1 * t + 4.5 * Math.sin(t * 0.11),
+    6 * Math.sin(t * 0.16) + 1.7 * Math.sin(t * 0.39),
+    3.8 * Math.sin(t * 0.19) + 0.9 * Math.sin(t * 0.42),
+  );
+}
+
 /** Everything on a map is `u` across, all round or as far as one sees, and `v` outwards. */
 const MAPS = /* glsl */`
 const float NEAR = ${NEAR.toFixed(1)}, SPAN = ${Math.log(OUT / NEAR).toFixed(6)};
-uniform vec2 eyeOn;
+uniform vec2 eyeOn, shadeOrigin;
 float outwards(float r) { return log(max(r, NEAR) / NEAR) / SPAN; }
-vec2 onRound(vec2 p) { p -= eyeOn; return vec2(atan(p.x, -p.y) * 0.15915494 + 0.5, outwards(length(p))); }
+vec2 onRound(vec2 p) { p -= shadeOrigin; return vec2(atan(p.x, -p.y) * 0.15915494 + 0.5, outwards(length(p))); }
 `;
 
 /** How high the clouds stand over a place, in metres; `blur`: how many metres a dot of the map measures there. */
 const SWELL = /* glsl */`
-uniform sampler2D wool; uniform float clock, level, swell;
+uniform sampler2D wool; uniform float level, swell; uniform vec4 drift;
 const float FLOOR = ${FLOOR.toFixed(1)};
 const mat2 TURN = mat2(0.8, 0.6, -0.6, 0.8);
 float wooll(vec2 p, float tile, float blur, int kind) { return textureLod(wool, p / tile, log2(max(blur * 1024.0 / tile, 1.0)))[kind]; }
@@ -48,18 +62,19 @@ vec2 soilAt(vec2 p, float blur) {
 }
 /** x: the height; y: whether that is up on a dome or down in a furrow; z: how far they close there. */
 vec3 topAt(vec2 p, float blur, bool fine) {
-  // All of it drifts, and the smaller a cloud is the faster it changes.
-  vec2 wind = vec2(3.4, 1.1) * clock;
+  // Rotate the noise coordinates *after* advection. All scales travel down
+  // the valley together, with faster wisps peeling away from the domes.
+  vec2 wind = drift.xy, shear = vec2(-0.31, 0.95) * drift.z;
   float r = length(p);
-  float broad = wooll(TURN * p + wind * 0.6, 23000.0, blur, 1), lie = wooll(p + wind * 0.8 + 900.0, 8200.0, blur, 1);
+  float broad = wooll(TURN * (p + wind * 0.6), 23000.0, blur, 1), lie = wooll(p + wind * 0.8 + 900.0, 8200.0, blur, 1);
   float h = (broad - 0.53) * 130.0 + (lie - 0.53) * 80.0;
   // Here it is heaped up, there drawn out smooth.
-  float heaped = smoothstep(0.52, 0.72, wooll(TURN * p + wind * 0.7 + 4000.0, 15500.0, blur, 3) * 0.5 + broad * 0.5);
-  float big = wooll(p + wind, 5600.0, blur, 0) - 0.74, mid = wooll(TURN * p + wind * 1.12, 1900.0, blur, 0) - 0.74;
+  float heaped = smoothstep(0.52, 0.72, wooll(TURN * (p + wind * 0.7) + 4000.0, 15500.0, blur, 3) * 0.5 + broad * 0.5);
+  float big = wooll(p + wind, 5600.0, blur, 0) - 0.74, mid = wooll(TURN * (p + wind * 1.12 + shear * 0.4), 1900.0, blur, 0) - 0.74;
   h += big * mix(48.0, 185.0, heaped) + mid * mix(12.0, 78.0, heaped) * (0.9 + big);
   float crest = big * 0.75 + mid * mix(0.5, 0.85, heaped), ragged = 0.0;
   if (fine) {
-    float small = wooll(p + wind * 1.3, 1500.0, blur, 2) - 0.74, least = wooll(TURN * p + wind * 1.5, 420.0, blur, 2) - 0.74;
+    float small = wooll(p + wind * 1.23 + shear, 1500.0, blur, 2) - 0.74, least = wooll(TURN * (p + wind * 1.37 + shear * (1.3 + mid)), 420.0, blur, 2) - 0.74;
     float lively = mix(0.14, 0.8, heaped) * (0.75 + big);
     h += (small * 32.0 + least * 13.0) * lively;
     crest += (small * 0.75 + least * 0.45) * lively * 1.2; ragged = small + least * 0.7;
@@ -68,7 +83,7 @@ vec3 topAt(vec2 p, float blur, bool fine) {
   h = swell * h * mix(0.45, 1.0, smoothstep(250.0, 2600.0, r)) - 26.0 * (1.0 - smoothstep(200.0, 900.0, r));
   // They do not close everywhere: along the ridges they get thin and break up, and one sees down into the valleys. Farther out the gaps are wider, or the nearer clouds would hide them; where the mountains begin there are none.
   float isles = soilAt(p, blur).y;
-  float close = mix(wooll(TURN * p + wind * 0.5 + 11000.0, 10500.0, blur, 1) * 0.42 + wooll(p + wind * 0.75 + 2600.0, 5200.0, blur, 3) * 0.58, wooll(p + wind * 0.6 + 7000.0, 34000.0, blur, 1), 0.4 * smoothstep(2500.0, 9000.0, r));
+  float close = mix(wooll(TURN * (p + wind * 0.5) + 11000.0, 10500.0, blur, 1) * 0.42 + wooll(p + wind * 0.75 + 2600.0, 5200.0, blur, 3) * 0.58, wooll(p + wind * 0.6 + 7000.0, 34000.0, blur, 1), 0.4 * smoothstep(2500.0, 9000.0, r));
   close += 0.2 * smoothstep(3300.0, 6800.0, r) + 0.12 * smoothstep(6500.0, 10500.0, r) - 0.1 * smoothstep(0.03, 0.5, isles) + big * 0.12;
   // Before the terrace the wind keeps some of them open: long ones, that lead away from the reader, or one would only see the clouds behind.
   close -= 0.125 * max(max(isle(p, vec4(-300.0, -1050.0, 560.0, 210.0), 1.05), isle(p, vec4(430.0, -1500.0, 720.0, 230.0), -1.0)), max(isle(p, vec4(-1250.0, -2000.0, 900.0, 300.0), 0.8), isle(p, vec4(1500.0, -2300.0, 900.0, 300.0), -0.75)));
@@ -85,6 +100,7 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
   const lie = map(...ROUND, true), shade = map(...ROUND, true), view = map(...VIEW, false), soil = map(...VIEW, false);
   const own = {
     wool: { value: maps.wool }, fleece: { value: maps.fleece }, land: { value: maps.sea },
+    drift: { value: new THREE.Vector4() }, shadeOrigin: { value: new THREE.Vector2() },
     level: now.level, swell: { value: 1 }, eyeOn: { value: new THREE.Vector2() },
     lie: { value: lie.texture }, shade: { value: shade.texture }, view: { value: view.texture }, soil: { value: soil.texture },
     /** What the second map shows: the direction of its middle, and how far to either side it goes. */
@@ -144,7 +160,7 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         vec3 top = topAt(p, dot0, true); float h = top.x;
         vec2 slope = vec2(topAt(p + vec2(e, 0.0), dot0, true).x, topAt(p + vec2(0.0, e), dot0, true).x) - h;
         vec3 n = normalize(vec3(-slope.x, e, -slope.y));
-        vec4 s = textureLod(shade, vec2(fract(a * 0.15915494 + 0.5), vUv.y), 0.0);
+        vec4 s = textureLod(shade, onRound(p), 0.0);
         float soft = 9.0 + r * 0.0022;
         float lit = s.g * smoothstep(-soft, soft, h - s.r - 4.0);
         // Light goes into a cloud and comes out of it round the corner.
@@ -166,7 +182,7 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         float dot0 = max(r * 2.0 * wedge.y / ${VIEW[0].toFixed(1)}, r * SPAN / ${VIEW[1].toFixed(1)} * 0.6), e = max(12.0, dot0);
         float h = soilAt(p, dot0).x;
         vec3 n = normalize(vec3(h - soilAt(p + vec2(e, 0.0), dot0).x, e * 0.42, h - soilAt(p + vec2(0.0, e), dot0).x));
-        vec4 s = textureLod(shade, vec2(fract(a * 0.15915494 + 0.5), vUv.y), 0.0);
+        vec4 s = textureLod(shade, onRound(p), 0.0);
         colour = vec4(h, s.g * max(dot(n, lightWay), 0.0), 0.45 + 0.55 * n.y, wooll(p, 700.0, dot0, 3) * 0.6 + wooll(TURN * p, 160.0, dot0, 2) * 0.4);
       }`,
   });
@@ -176,7 +192,7 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
     uniforms, spread: 1, crisp: true, edges: true,
     code: /* glsl */`
       ${MAPS}${SKY}
-      uniform sampler2D view, shade, soil; uniform highp sampler3D fleece; uniform vec2 wedge; uniform float clock, level, swell, lamps, night; uniform vec3 lightWay, sunLight, skyLight;
+      uniform sampler2D view, shade, soil; uniform highp sampler3D fleece; uniform vec2 wedge; uniform vec4 drift; uniform float level, swell, lamps, night; uniform vec3 lightWay, sunLight, skyLight;
       const float FALL = ${FALL.toExponential(6)}, FLOOR = ${FLOOR.toFixed(1)};
       ${LOWLAND}
       float aside, forward, rim; vec3 glory; // of the way one looks along
@@ -188,22 +204,28 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         vec2 at = vec2(aside / (2.0 * wedge.y) + 0.5, outwards(r));
         vec4 c = textureLod(view, at, 0.0);
         clear = y - textureLod(soil, at, 0.0).r;
-        above = y - c.r; loose = 4.0 + r * 0.0012; near0 = 1.0 - smoothstep(1400.0, 4600.0, t);
+        above = y - c.r; loose = 12.0 + r * 0.003; near0 = 1.0 - smoothstep(1400.0, 4600.0, t);
         if (above > loose + 14.0 * near0) return vec4(0.0);
         float relief = 0.0, torn = 0.0;
         if (near0 > 0.0) {
           /* Close by they are more than a map can tell: knots and hollows, each with a side to the light. */
-          vec3 p = eyeAt + d * t, q = vec3(p.x, p.y * 1.25, p.z) + vec3(3.9, 0.5, 1.2) * clock, to = lightWay * vec3(1.0, 1.25, 1.0);
-          float big = textureLod(fleece, q / 240.0, 0.0).r, small = textureLod(fleece, q / 71.0 + 0.3, 0.0).r;
-          relief = ((big - textureLod(fleece, (q + to * 22.0) / 240.0, 0.0).r) * 1.5 + (small - textureLod(fleece, (q + to * 7.0) / 71.0 + 0.3, 0.0).r) * 1.2 + (big - 0.45) * 0.3 + (small - 0.45) * 0.5) * near0;
+          vec3 p = eyeAt + d * t, to = lightWay * vec3(1.0, 1.25, 1.0);
+          vec3 q = p * vec3(1.0, 1.25, 1.0) + vec3(drift.x, 0.0, drift.y) * 1.12;
+          // Wind pulls the exposed tops faster. Sample the sunward side
+          // with the same displacement so the little shadows travel with them.
+          float height = clamp((p.y - level) / 90.0, -1.0, 1.0);
+          vec3 tuft = q + vec3(-0.31 * drift.z, -drift.w, 0.95 * drift.z) * (1.0 + 0.45 * height);
+          float big = textureLod(fleece, q / 240.0, 0.0).r, small = textureLod(fleece, tuft / 71.0 + 0.3, 0.0).r;
+          relief = ((big - textureLod(fleece, (q + to * 22.0) / 240.0, 0.0).r) * 1.5 + (small - textureLod(fleece, (tuft + to * 7.0) / 71.0 + 0.3, 0.0).r) * 1.2 + (big - 0.45) * 0.3 + (small - 0.45) * 0.5) * near0;
           torn = ((big - 0.5) * 1.5 + (small - 0.5) * 0.9) * near0;
           above -= ((big - 0.45) * 24.0 + (small - 0.45) * 14.0) * near0;
         }
-        // They are not bottomless, and where they do not close there is little to them.
-        float full = smoothstep(0.12, 0.85, c.a + torn * (1.0 - c.a) * smoothstep(0.02, 0.4, c.a)), base = -(6.0 + 95.0 * full * full);
-        float dense = smoothstep(loose, -loose, above) * smoothstep(base - 16.0, base + 10.0, above) * full * full * full, edge = 1.0 - smoothstep(-loose, loose * 0.6, -above);
+        // They are not bottomless, and where they do not close there is little to them: a veil, with the valley behind it.
+        float full = smoothstep(0.12, 0.97, c.a + torn * (1.0 - c.a) * smoothstep(0.02, 0.4, c.a)), base = -(6.0 + 95.0 * full * full);
+        // They thicken slowly from the top down, more in the knots than in the hollows.
+        float dense = (1.0 - smoothstep(-loose - 60.0, loose, above)) * smoothstep(base - 16.0, base + 10.0, above) * full * full * clamp(1.0 + torn * 2.6, 0.15, 1.8), edge = 1.0 - smoothstep(-loose, loose * 0.6, -above);
         vec3 l = sunLight * (c.g * (forward * 1.55 + glory) + rim * edge * (0.25 + c.g)) * clamp(1.0 + relief * 1.5, 0.35, 1.7) + skyLight * c.b * 0.92 * clamp(1.0 + relief * 0.5, 0.6, 1.3);
-        return vec4((l + vec3(1.0, 0.5, 0.17) * glowAt(r) * lamps * 0.16 * (1.25 - c.b)) * 0.29, dense);
+        return vec4((l + vec3(1.0, 0.5, 0.17) * glowAt(r) * lamps * 0.16 * (1.25 - c.b)) * 0.267, dense);
       }
       /** Woods on the slopes far below, the deeper the bluer with haze, and by night the lights of a village. */
       vec3 valley(vec3 p, float r) {
@@ -212,7 +234,10 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         vec3 l = wood * (sunLight * c.g + skyLight * c.b * 0.9) * 0.3183;
         l = lowland(l, c.r, r);
         vec2 house = floor(p.xz / 26.0); float lit = fract(sin(dot(house, vec2(12.9898, 78.233))) * 43758.5453);
-        return l + vec3(1.0, 0.55, 0.2) * glowAt(r) * lamps * (step(0.9, lit) * 0.05 + 0.004);
+        // A small lamp somewhere on its plot; from far off, only that the plot is lit.
+        vec2 off = fract(p.xz / 26.0) - 0.5 - 0.5 * (fract(lit * vec2(971.0, 577.0)) - 0.5);
+        float lamp = mix(4.5 * exp(-dot(off, off) * 60.0), 0.6, smoothstep(2200.0, 6000.0, r));
+        return l + vec3(1.0, 0.55, 0.2) * glowAt(r) * lamps * (step(0.9, lit) * 0.05 * lamp + 0.004);
       }
       vec4 veil(vec3 d, float end, float g) {
         // No cloud is higher than this, and no ridge.
@@ -232,26 +257,32 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         if (back < 0.2) { vec3 ring = (back - vec3(0.079, 0.0685, 0.058)) / vec3(0.0115, 0.0105, 0.0105), second = (back - vec3(0.142, 0.124, 0.106)) / 0.015; glory = (exp(-ring * ring) * 1.1 + exp(-second * second) * 0.3 + 0.75 * exp(-back * back * 1100.0)) * (1.0 - night); }
         azimuth = atan(d.x, -d.z); aside = azimuth - wedge.x; aside -= 6.2831853 * floor((aside + 3.14159265) / 6.2831853);
         vec3 sum = vec3(0.0); float left = 1.0, at = 0.0, above, loose, near0, clear, was = 0.0, before = t;
-        t += max(t * 0.008, 4.0) * g;
+        // What a metre of cloud keeps back. Thin enough to see into; when the sun is low they need more body to stand out from the haze.
+        float body = mix(0.0135, 0.0085, smoothstep(0.08, 0.5, lightWay.y));
+        vec4 c = vec4(0.0);
+        t += max(t * 0.0133, 8.0) * g;
         for (int i = 0; i < ${STEPS}; i++) {
           if (t > stop || left < 0.015) break;
-          vec4 c = cloudAt(d, t, flat0, above, loose, near0, clear);
+          c = cloudAt(d, t, flat0, above, loose, near0, clear);
           if (clear <= 0.0) { stop = mix(before, t, was / max(was - clear, 1e-3)); sees = true; break; }
           before = t; was = clear;
-          float stride;
+          // Far away one looks along the clouds rather than into them, and longer strides will do.
+          float stride, longer = smoothstep(700.0, 2600.0, t);
           if (c.a > 0.0) {
-            stride = max(t * 0.0045, 2.6);
-            float much = left * (1.0 - exp(-c.a * stride * 0.13));
+            stride = max(t * mix(0.0133, 0.026, longer), 8.0) * mix(1.8, 1.0, min(c.a * 2.5, 1.0));
+            float much = left * (1.0 - exp(-c.a * stride * body));
             sum += c.rgb * much; at += t * much; left -= much;
-          } else stride = above > 0.0 ? max(t * 0.009, min((above - loose) * (near0 > 0.0 ? 0.6 : 0.85), clear * 1.3)) : max(t * 0.009, clear * 0.8);
+          } else stride = above > 0.0 ? max(t * mix(0.016, 0.03, longer), min((above - loose) * mix(1.3, 2.4, longer), clear * 1.3)) : max(t * mix(0.009, 0.02, longer), clear * 0.8);
           t += stride;
         }
-        // Whatever lies in the clouds does not show; and through a gap one sees the land.
+        // Still in a cloud after the last step: it goes on for a while.
+        if (t < stop && c.a > 0.0) { float much = left * (1.0 - exp(-c.a * t * 0.2 * body)); sum += c.rgb * much; at += t * much; left -= much; }
+        // Whatever lies in the clouds far away does not show, and near by it does dimly; and through a gap one sees the land.
         if (left > 0.015) {
-          if (sees) { stop = min(stop, max(t, before)); sum += valley(eyeAt + d * stop, stop * flat0) * left; at += stop * left; left = 0.0; }
+          if (sees) { sum += valley(eyeAt + d * stop, stop * flat0) * left; at += stop * left; left = 0.0; }
           else if (t >= stop) {
-            vec4 c = cloudAt(d, stop, flat0, above, loose, near0, clear);
-            float much = left * min(c.a * 1.6, 1.0);
+            c = cloudAt(d, stop, flat0, above, loose, near0, clear);
+            float much = left * min(c.a * mix(0.3, 1.6, smoothstep(2000.0, 12000.0, stop)), 1.0);
             sum += c.rgb * much; at += stop * much; left -= much;
           }
         }
@@ -270,8 +301,11 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
     chart(camera: THREE.PerspectiveCamera): void {
       const { clock } = now;
       own.eyeOn.value.set(camera.position.x, camera.position.z);
-      if (Math.abs(clock.value - round) > 0.3) {
+      cloudDrift(clock.value, own.drift.value);
+      // Keep cached light in world space while the reader moves, even with motion off.
+      if (Math.abs(clock.value - round) > 0.3 || own.shadeOrigin.value.distanceToSquared(own.eyeOn.value) > 16) {
         round = clock.value;
+        own.shadeOrigin.value.copy(own.eyeOn.value);
         paint(renderer, heights, lie);
         paint(renderer, shades, shade);
       }

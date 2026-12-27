@@ -117,7 +117,16 @@ function rowingBoat({ change, std }: Matters, { teak, foam }: { teak: THREE.Text
 
 /** Wood that has seen sun and salt: paler and greyer than its picture. */
 export const weathered = ({ std }: Pick<Matters, 'std'>, map: THREE.Texture, grey = 0.55, tone = 'vec3(1.32, 1.2, 1.06)') => std({ map, roughness: 0.78, side: THREE.DoubleSide }, {
-  name: `weathered ${grey}`, fragment: { map_fragment: `#chunk\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.4, 0.4, 0.2))), ${grey.toFixed(2)}) * ${tone};` },
+  name: `weathered ${grey}`, fragment: {
+    common: 'uniform vec3 sand, sea;',
+    map_fragment: `float grain = dot(diffuseColor.rgb, vec3(0.4, 0.4, 0.2));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grain), ${grey.toFixed(2)}) * ${tone};`,
+    roughnessmap_fragment: 'roughnessFactor += 0.10 - 0.23 * smoothstep(0.08, 0.46, grain);',
+    // Warm light from the sand reaches under the slats, cooler light comes from the sea.
+    lights_fragment_end: `vec3 facing = normal * mat3(viewMatrix);
+      vec3 bounce = sand * (0.40 - 0.30 * facing.y) + sea * max(-facing.z, 0.0);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * bounce;`,
+  },
 });
 
 /* ---------- Everything together ---------- */

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { dice } from './chance';
+import { BOARD } from './books';
 
 type Vec3 = [number, number, number];
 
@@ -36,11 +38,21 @@ export const brass = std({ color: '#c39a52', metalness: 1, roughness: 0.28 });
 
 /* ---------- The open book ---------- */
 
-const COVER = 0.004;
+/** Same profile and sampling for the resting paper and the leaf that lifts off it. */
+export const ALONG = Array.from({ length: 31 }, (_, i) => Math.pow(i / 30, 1.5));
+export const INK_GAP = 0.00032;
 
-/** Height of the page surface at `t`, from the spine (0) to the fore edge (1). */
-const pageHeight = (t: number) =>
-  0.009 + (PAPER_Y - 0.009) * (1 - Math.exp(-t * 17)) - 0.0035 * Math.pow(t, 6);
+/** Keep the type area flat. Bend into the sewing and soften the outer margin only. */
+export function pageHeight(t: number, h: number): number {
+  const gutter = Math.max(0, 1 - t / 0.12);
+  const curl = Math.max(0, (t - 0.89) / 0.11);
+  return h - (h - Math.max(BOARD + 0.0016, h * 0.42)) * gutter ** 3 - h * 0.06 * curl ** 2;
+}
+
+export function pageShade(t: number): number[] {
+  const l = 1 - 0.74 * Math.exp(-t * 17);
+  return [l, l * (0.9 + 0.1 * l), l * (0.8 + 0.2 * l)];
+}
 
 function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -72,71 +84,112 @@ function strip(points: Vec3[][], uvs: [number, number][][]): THREE.BufferGeometr
   return geometry;
 }
 
-/** The pages of an open book, left and right, and its ribbon. */
-export function openBook(): { left: THREE.Group; right: THREE.Group; ribbon: THREE.Mesh } {
-  const halves = [new THREE.Group(), new THREE.Group()];
+/** A woven marker tucked under the paper, folded over the board and settling on the desk. */
+function marker(support: 'desk' | 'mat' | 'ledge') {
+  const base = support === 'mat' ? 0 : -0.003;
+  const tail = support === 'ledge' ? [
+    [0.005, 0.008, 0.005], [0.006, 0.026, 0.008], [0.008, 0.027, 0.023],
+    [0.01, 0.026, 0.044], [0.012, 0.016, 0.052],
+  ] : [
+    [0.0045, 0.0036, 0.004], [0.005, 0.002, 0.006], [0.007, base + 0.0011, 0.011],
+    [0.012, base + 0.0006, 0.021], [0.013, base + 0.0013, 0.029], [0.012, base + 0.0005, 0.036],
+  ];
+  const path = new THREE.CatmullRomCurve3([
+    [0.0038, 0.0035, -0.014], [0.004, 0.0038, 0], ...tail,
+  ].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+  const across = [-1, -0.83, 0, 0.83, 1];
+  const along = Array.from({ length: 33 }, (_, i) => i / 32);
+  const cloth = strip(along.map((v) => across.map((u): Vec3 => {
+    const t = v * (1 - 0.07 * (1 - Math.abs(u)) * v ** 6);
+    const p = path.getPointAt(t), d = path.getTangentAt(t);
+    const w = u * 0.0033 / Math.hypot(d.x, d.z);
+    const ripple = (1 - u * u) * 0.00038 + u * Math.sin(t * 11) * 0.00032;
+    return [p.x + d.z * w, p.y + ripple, p.z - d.x * w];
+  })), along.map((v) => across.map((u) => [(u + 1) / 2, v])));
+  const silk = canvasTexture(64, 256, (c) => {
+    c.fillStyle = '#651016';
+    c.fillRect(0, 0, 64, 256);
+    c.fillStyle = '#9c3929';
+    for (const x of [3, 59]) c.fillRect(x, 0, 2, 256);
+    c.fillStyle = 'rgba(45,4,6,.22)';
+    for (let y = 0; y < 256; y += 3) c.fillRect(0, y, 64, 1);
+  });
+  return mesh(cloth, std({ map: silk, roughness: 0.76, side: THREE.DoubleSide }));
+}
 
+/** The two halves meet in the gutter. Only their top and the ink tilt, the boards stay on the desk. */
+export function openBook(support: 'desk' | 'mat' | 'ledge') {
+  const roll = dice(83);
   const fibre = canvasTexture(256, 256, (c) => {
     c.fillStyle = '#f7ecd4';
     c.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 5000; i++) {
-      c.fillStyle = `rgba(${i % 2 ? '120,90,50' : '255,252,240'},${Math.random() * 0.09})`;
-      c.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 3, 1);
+      c.fillStyle = `rgba(${i % 2 ? '120,90,50' : '255,252,240'},${roll() * 0.1})`;
+      c.fillRect(roll() * 256, roll() * 256, 1 + roll() * 3, 1);
     }
   });
   const edges = canvasTexture(64, 256, (c) => {
     for (let y = 0; y < 256; y++) {
-      const l = 58 + Math.random() * 24;
-      c.fillStyle = `hsl(38 34% ${l}%)`;
+      const seam = y % 32;
+      const l = 74 + roll() * 14 - (seam < 4 ? 34 : seam < 7 ? 12 : 0);
+      c.fillStyle = `hsl(38 36% ${l}%)`;
       c.fillRect(0, y, 64, 1);
     }
   });
   const paper = std({ name: 'paper', map: fibre, roughness: 0.95, side: THREE.DoubleSide, vertexColors: true });
-  // The cut edges of the pages, seen against the light, are still paper.
-  const edge = std({ map: edges, roughness: 1, side: THREE.DoubleSide, emissive: '#8a7248', emissiveIntensity: 0.22 });
-
-  const steps = 40;
-  const front = PAGE.height / 2;
-  for (const side of [-1, 1]) {
-    const half = halves[side < 0 ? 0 : 1];
-    // Points bunch up near the spine, where the page curves most.
-    const ts = Array.from({ length: steps + 1 }, (_, i) => Math.pow(i / steps, 1.7));
-    const at = (t: number, y: number, z: number): Vec3 => [side * t * PAGE.width, y, z];
-
-    // Mirroring the page would turn its normals into the desk; swap the rows to keep them up.
-    const rows = side > 0 ? [-front, front] : [front, -front];
-    const top = strip(
-      rows.map((z) => ts.map((t) => at(t, pageHeight(t), z))),
-      [0, 3].map((v) => ts.map((t): [number, number] => [t * 2, v])),
-    );
-    // Little light reaches down into the gutter.
-    const shade = [0, 1].flatMap(() =>
-      ts.flatMap((t) => {
-        const l = 1 - 0.72 * Math.exp(-t * 15);
-        return [l, l * (0.9 + 0.1 * l), l * (0.8 + 0.2 * l)];
-      }),
-    );
-    top.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
-    half.add(mesh(top, paper));
-
-    for (const z of [-front, front]) {
-      const face = strip(
-        [ts.map((t) => at(t, COVER, z)), ts.map((t) => at(t, pageHeight(t), z))],
-        [0, 0.22].map((v) => ts.map((t): [number, number] => [t, v])),
-      );
-      half.add(mesh(face, edge));
-    }
-    const fore = strip(
-      [COVER, pageHeight(1)].map((y) => [at(1, y, -front), at(1, y, front)]),
-      [0, 0.22].map((v) => [[0, v], [1, v]]),
-    );
-    half.add(mesh(fore, edge));
-  }
-
-  const ribbon = mesh(new THREE.BoxGeometry(0.006, 0.0006, 0.06), std({ color: '#5c0f0e', roughness: 0.7 }));
-  ribbon.position.set(0.004, 0.008, front + 0.026);
-  ribbon.rotation.set(0.12, 0.12, 0);
-  return { left: halves[0], right: halves[1], ribbon };
+  const edge = std({ map: edges, roughness: 1, side: THREE.DoubleSide, emissive: '#8a7248', emissiveIntensity: 0.14 });
+  const half = (side: number) => {
+    const group = new THREE.Group();
+    const ends = [-side, side];
+    const top = strip(ends.map((z) => ALONG.map((t) => [side * t, 0, z])),
+      ends.map((z) => ALONG.map((t) => [t * 2, (z + 1) * 1.5])));
+    top.setAttribute('color', new THREE.Float32BufferAttribute(ends.flatMap(() => ALONG.flatMap(pageShade)), 3));
+    const face = mesh(top, paper);
+    // Run one continuous strip along the three cut edges. A few gatherings of paper
+    // have slightly different trims. The first and last rows meet the board and top.
+    const rows = ends.map((z, row) => ALONG.map((t, i) => ({ t, z, vertex: row * ALONG.length + i })));
+    const rim = [...rows[0], ...rows[1].reverse()];
+    const layers = Array.from({ length: 17 }, (_, i) => ({
+      v: i / 16, trim: i === 0 || i === 16 ? 0 : roll.between(-0.00024, 0.00024) + (i % 2 ? 0.00036 : 0),
+    }));
+    const cut = strip(layers.map(({ v }) => rim.map(({ t, z }) => [side * t, v, z])),
+      layers.map(({ v }) => rim.map(({ t, z }) => [(z < 0 ? t : 3 - t) * 4, v])));
+    group.add(face, mesh(cut, edge));
+    const shape = (width: number, height: number, h: number, angle: number) => {
+      const y = h + INK_GAP, c = Math.cos(angle), s = Math.sin(angle);
+      const a = top.attributes.position, b = cut.attributes.position;
+      face.position.y = y;
+      face.rotation.z = angle;
+      rim.forEach(({ t, z, vertex }, i) => {
+        const x = side * t * width, dy = pageHeight(t, h) - y;
+        const end = z * height / 2;
+        a.setXYZ(vertex, x, dy, end);
+        const high = y + x * s + dy * c;
+        layers.forEach(({ v, trim }, row) => {
+          const fan = trim + (1 - v) * 0.0011;
+          b.setXYZ(row * rim.length + i, x + v * (x * (c - 1) - dy * s) + side * t * fan,
+            BOARD + v * (high - BOARD), end + z * fan);
+        });
+      });
+      for (const surface of [top, cut]) {
+        surface.attributes.position.needsUpdate = true;
+        surface.computeVertexNormals();
+        surface.computeBoundingSphere();
+      }
+    };
+    return { group, shape };
+  };
+  const left = half(-1), right = half(1);
+  const ribbon = marker(support);
+  right.group.add(ribbon);
+  return {
+    left: left.group, right: right.group, paper,
+    shape(width: number, height: number, h: number, angle: number) {
+      left.shape(width, height, h, angle);
+      right.shape(width, height, h, angle);
+      ribbon.position.z = height / 2;
+    },
+  };
 }
 
 /* ---------- Banker's lamp ---------- */

@@ -190,10 +190,12 @@ radiance *= min(1.4, dot(hallE, vec3(0.35, 0.5, 0.15)) * 1.1) * mix(hallOpen, 1.
   vec2 at = gl_FragCoord.xy / screen;
   at.y = 1.0 - at.y;
   float grainy = (dot(diffuseColor.rgb, vec3(0.6, 0.3, 0.1)) - 0.09) * 0.05;
+  // The reflection stretches with the distance from the eye to the floor.
+  float blur = smoothstep(1.0, 7.0, length(vViewPosition));
   vec3 sum = vec3(0.0); float weight = 0.0;
   for (int i = -3; i <= 3; i++) {
     float w = exp(-float(i * i) * 0.18);
-    sum += textureLod(mirror, clamp(at + vec2(grainy, float(i) * 0.011), 0.002, 0.998), 1.8).rgb * w; weight += w;
+    sum += textureLod(mirror, clamp(at + vec2(grainy, float(i) * mix(0.006, 0.014, blur)), 0.002, 0.998), 1.3 + blur).rgb * w; weight += w;
   }
   radiance = sum / weight * 2.4; // varnish
 }
@@ -264,6 +266,12 @@ export async function hallLight(base: string) {
     },
     /** For furniture and anything else standing in the hall. */
     lit: <T extends THREE.Material>(m: T, also?: (s: THREE.WebGLProgramParametersWithUniforms) => void) => patch(m, also ? { BOOKS: 1 } : {}, undefined, also),
+    // The wax fills the grain. Keep a broad highlight even on the smoothest streaks.
+    desk: (m: THREE.MeshStandardMaterial) => patch(m, {}, undefined, (s) => {
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(vec3(0.098, 0.046, 0.022), diffuseColor.rgb, 0.82);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = 0.16 + 0.82 * roughnessFactor;');
+    }),
     chair: <T extends THREE.Material>(m: T) => patch(m, { CHAIR: 1 }),
     /** For the flat surfaces of the room, which carry their light in a picture. */
     sheet: <T extends THREE.Material>(m: T, name: Sheet, mirrored = false) => {

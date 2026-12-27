@@ -230,5 +230,5 @@ export function camp(matters: Matters, { teak, linen }: Maps, clock: THREE.IUnif
   add(soles.map((g) => { g.deleteAttribute('uv'); return g; }), leather);
   add(straps, leather);
 
-  return group;
+  return { group, surface: wood };
 }
