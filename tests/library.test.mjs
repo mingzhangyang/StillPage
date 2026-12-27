@@ -1027,13 +1027,17 @@ test('on the summit the sun comes from behind on the left, and sets beside the m
 });
 
 test('from the table one can walk to the books, the bell and the cairn, and nowhere over the brink', () => {
-  const { BELL, CAIRN, CASE, footing, fromPavilion, KNOLL, PAVILION, standable } = height;
+  const { BELL, CAIRN, CASE, footing, fromNook, KNOLL, standable } = height;
   const start = waysUp.out.clone(), at = (x, z) => waysUp.keepClear(start.clone().set(x, z), null);
   assert.ok(standable(start.x, start.y), 'getting up');
   assert.ok(!standable(0, 0) && !standable(waysUp.seat.x, waysUp.seat.z));
-  const books = at(...fromPavilion(CASE.x, CASE.z + 0.86)), bell = at(...fromPavilion(BELL.x + 0.12, BELL.z + 1.22)), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
-  assert.ok(Math.abs(footing(books.x, books.y) - PAVILION.floor) < 0.01, 'in the pavilion');
-  assert.ok(Math.hypot(...[bell.x, bell.y].map((v, i) => v - fromPavilion(BELL.x, BELL.z)[i])) < 1.5, 'beside the bell');
+  const books = at(...fromNook(CASE.x, CASE.z + 0.86)), bell = at(...fromNook(BELL.x + 0.12, BELL.z + 1.22)), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
+  for (const [here, what, name] of [[books, CASE, 'bookcase'], [bell, BELL, 'bell']]) {
+    const there = fromNook(what.x, what.z);
+    assert.ok(Math.hypot(here.x - there[0], here.y - there[1]) < 1.5, `beside the ${name}`);
+    assert.ok(!standable(...there), `through the ${name}`);
+    assert.ok(Math.abs(footing(...there)) < 0.05, `the ${name} stands on level ground`);
+  }
   assert.ok(Math.abs(footing(cairn.x, cairn.y) - KNOLL.y) < 0.3, 'on the knoll');
   // Whoever wants to go out over the clouds stops at the edge.
   const goals = [books, bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];

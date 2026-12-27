@@ -30,7 +30,7 @@ export interface Hour {
   /** The clouds: how high they stand (metres below the terrace), and how much they swell. */
   level: number;
   swell: number;
-  /** Lamplight: the one in the pavilion, and towns under the clouds. */
+  /** Lamplight: of towns under the clouds. */
   lamps: number;
 }
 const HOURS: [number, Hour][] = [

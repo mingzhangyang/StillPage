@@ -99,7 +99,7 @@ while at < SECONDS - 0.5:
         where = (int((at + chance.uniform(0, 1.9)) * RATE) + np.arange(len(note))) % n
         chimes[where] += note * loud * [1 - max(side, 0) * 0.7, 1 + min(side, 0) * 0.7]
     at += chance.uniform(2.6, 8.5)
-# From some steps away, in the open air: duller, and with a little of the pavilion around them.
+# From some steps away, in the open air: duller, and with a little of a roof above them.
 f = np.fft.rfftfreq(n, 1 / RATE)
 spread = np.fft.rfft(chimes, axis=0) * np.exp(-(f / 9000) ** 2)[:, None]
 near = sum(a * np.exp(-2j * np.pi * f * d) for d, a in [(0, 1), (0.011, 0.25), (0.019, -0.18), (0.034, 0.1)])

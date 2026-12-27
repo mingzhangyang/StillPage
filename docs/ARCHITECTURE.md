@@ -21,7 +21,7 @@
 > | `room/` | `index.ts` 是各处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆，`leaf.ts` 是正在翻的那张纸。不知道书的内容，只通过 `Host` 接口向外要。另有几处地方共用的工具：`shapes`（逐点成形）、`joiner`（木作）、`turnery`（车削和弯管）、`stone`、`growth`（枝叶贴图的位置）、`chance`（可重复的随机与噪声）、`ways`（寻路）、`atmosphere`（大气散射）、`sheet`（逐点计算的图）、`picture`（HDR 成像：雾、光晕、色调、边缘平滑）、`warm`（开场时在后台备好着色器）、`fills`（视野里是不是只有桌面） | files、i18n；three |
 > | `shore/` | 沙滩。`index.ts` 与 `room/hall.ts` 一样实现 `room/place.ts` 的 `Place`：外壳要什么，它就给什么 | files、i18n、room；three |
 > | `woods/` | 林中小屋，同样实现 `Place`。`land.ts` 决定每样东西在哪里，不依赖 three；其余各管一样：`trees`、`verdure`、`stones`、`timber`、`cabin`、`water`、`table`、`life`，`air.ts` 是它们共用的光，`veil.ts` 是交给 `room/picture.ts` 的雾 | files、i18n、room；three |
-> | `summit/` | 山顶云海，同样实现 `Place`。`land.ts` 决定地形、每样东西的位置和哪里能站人，不依赖 three；`hours`、`sky` 管日月与天光，`range` 是远山，`clouds` 是云海和云下的山谷（`wool` 为它备好噪声），`matter` 是材质，`ground`、`pine`、`pavilion`、`table`、`life` 各管一样 | files、i18n、room；three |
+> | `summit/` | 山顶云海，同样实现 `Place`。`land.ts` 决定地形、每样东西的位置和哪里能站人，不依赖 three；`hours`、`sky` 管日月与天光，`range` 是远山，`clouds` 是云海和云下的山谷（`wool` 为它备好噪声），`matter` 是材质，`ground`、`pine`、`nook`（书架和钟）、`table`、`life` 各管一样 | files、i18n、room；three |
 >
 > **加一个地方** 就是再写一个 `Place`：书放在哪里（`rest`）、人能走到哪里（`Grounds`）、按钮上的话（`words`，中英文各一份），以及搭建场景的 `build`（返回 `Stage`）。外壳和 `main.ts` 之外不需要知道更多。
 >

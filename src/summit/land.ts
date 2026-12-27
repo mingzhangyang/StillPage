@@ -2,7 +2,7 @@ import { abs, clamp, cos, dice, exp, floor, hypot, lerp, max, min, noise, PI, si
 
 /*
  * The lie of the land on the summit, in metres: a terrace of rock and turf round the table, level
- * enough to walk about on, that breaks off in front of the reader; a pavilion on the right, an old
+ * enough to walk about on, that breaks off in front of the reader; books and a bell on the right, an old
  * pine on the left; and at the back a flight of steps down to a knoll with a cairn on it. All
  * round, the mountain falls away into the clouds. No three.js in here, so that it can be tested.
  */
@@ -25,8 +25,8 @@ export function beyond(x: number, z: number): number {
   return hypot(dx, dz) - brink((Math.atan2(dx, -dz) * 180) / PI) - 0.45 * noise(x * 0.8, z * 0.8) - 0.2 * noise(x * 2.3, z * 2.3);
 }
 
-/** The pavilion: its middle, how far it is turned, half its side between the pillars, and its floor, two steps up. */
-export const PAVILION = { x: 6.7, z: -6.1, turn: -0.72, half: 1.5, base: 2.05, floor: 0.42 };
+/** The corner with the books and the bell: its middle, and how far it is turned. */
+export const NOOK = { x: 6.7, z: -6.1, turn: -0.72 };
 const turned = (cx: number, cz: number, turn: number) => {
   const c = cos(turn), s = sin(turn);
   return {
@@ -34,10 +34,10 @@ const turned = (cx: number, cz: number, turn: number) => {
     from: (x: number, z: number): [number, number] => [cx + x * c + z * s, cz - x * s + z * c],
   };
 };
-/** Between the world and the pavilion's own ground plan: its open front looks towards +z there, to the table. */
-export const { to: toPavilion, from: fromPavilion } = turned(PAVILION.x, PAVILION.z, PAVILION.turn);
-/** What stands in it, in its own plan: the bookcase at the back, and beside the steps the bell. */
-export const CASE = { x: 0.1, z: -1.28, wide: 1.72, deep: 0.3, tall: 1.62, foot: 0.1, rows: 4, row: 0.375 };
+/** Between the world and that corner's own plan, where +z is the way to the table. */
+export const { to: toNook, from: fromNook } = turned(NOOK.x, NOOK.z, NOOK.turn);
+/** What stands there, in that plan: at the back the bookcase, on a flat stone `y` high, and further to the front the bell. */
+export const CASE = { x: 0.1, y: 0.07, z: -1.28, wide: 1.72, deep: 0.3, tall: 1.62, foot: 0.1, rows: 4, row: 0.375 };
 export const BELL = { x: 1.62, z: 2.35 };
 export const PINE = { x: -4.7, z: -2.75 };
 
@@ -80,9 +80,9 @@ export function ground(x: number, z: number): number {
     const t = step(-0.4, 0.5, out);
     y = lerp(y, falls(x, z, max(out, 0)), t);
   }
-  // Under the pavilion it is level.
-  const [px, pz] = toPavilion(x, z);
-  y = lerp(y, 0, 1 - step(PAVILION.base - 0.1, PAVILION.base + 0.7, max(abs(px), abs(pz))));
+  // Under the bookcase and the bell it is level.
+  const [px, pz] = toNook(x, z);
+  y = lerp(y, 0, 1 - step(1.1, 2.4, min(hypot(px - CASE.x, pz - CASE.z), hypot(px - BELL.x, pz - BELL.z))));
   // The stairs run down a spur, and end on the knoll.
   const { down, off } = onStairs(x, z);
   const spur = clamp(down, -0.6, LONG + 1), side = max(abs(off) - 1.25, 0), past = max(down - LONG - 1, -down - 0.6, 0);
@@ -97,7 +97,7 @@ export interface Rock { x: number; z: number; size: number; turn: number; form: 
 export const rocks: Rock[] = (() => {
   const roll = dice(31), all: Rock[] = [];
   const put = (x: number, z: number, size: number, sink = 0.3, r = size * 0.95) => all.push({ x, z, size, turn: roll() * 7, form: floor(roll() * 5), tint: roll(), sink, r });
-  // By hand: along the brink before the table, at the foot of the pine, before the pavilion, on the hump behind.
+  // By hand: along the brink before the table, at the foot of the pine, before the books, on the hump behind.
   for (const [x, z, size, sink] of [
     [-2.75, -2.55, 0.62, 0.35], [-3.5, -3.6, 0.95, 0.4], [-1.95, -2.5, 0.3, 0.3], [2.5, -2.35, 0.42, 0.35], [3.2, -2.95, 0.8, 0.42], [3.95, -4.5, 0.5, 0.35],
     [-6.6, -2.2, 0.85, 0.35], [-7.6, -0.6, 0.6, 0.4], [-5.9, -4.2, 0.7, 0.45], [-7.9, 1.9, 1.15, 0.4], [8.9, 0.4, 0.9, 0.4], [10.1, -1.4, 1.25, 0.45], [9.6, 2.6, 0.6, 0.35],
@@ -105,18 +105,15 @@ export const rocks: Rock[] = (() => {
   ]) put(x, z, size, sink);
   for (let tries = 0; tries < 400 && all.length < 64; tries++) {
     const a = roll() * PI * 2, far = roll.between(2, 13), x = MIDDLE.x + sin(a) * far, z = MIDDLE.z - cos(a) * far, size = roll.between(0.08, 0.24);
-    const [px, pz] = toPavilion(x, z), { down, off } = onStairs(x, z);
+    const [px, pz] = toNook(x, z), { down, off } = onStairs(x, z);
     if (beyond(x, z) > -0.35 || hypot(x, z - 0.4) < 2.6 || max(abs(px), abs(pz)) < 2.9 || (abs(off) < 1.6 && down > -2) || all.some((o) => hypot(o.x - x, o.z - z) < o.size + size + 0.1)) continue;
     put(x, z, size, 0.35, size > 0.17 ? size : 0);
   }
   return all;
 })();
 
-/** Where the feet are: on the ground, on the steps, or on the floor of the pavilion. */
+/** Where the feet are: on the ground, or on the steps. */
 export function footing(x: number, z: number): number {
-  const [px, pz] = toPavilion(x, z), out = max(abs(px), abs(pz));
-  if (out < PAVILION.base) return PAVILION.floor;
-  if (abs(px) < 0.75 && pz > 0 && pz < PAVILION.base + 0.34) return PAVILION.floor / 2;
   const { down, off } = onStairs(x, z);
   if (down > 0 && down < LONG && abs(off) < STAIR.wide + 0.3) return -STAIR.high * down / STAIR.deep;
   return ground(x, z);
@@ -125,16 +122,12 @@ export function footing(x: number, z: number): number {
 const WIDE = 0.27;
 /** Whether somebody can stand there. */
 export function standable(x: number, z: number): boolean {
-  // The table and the stool, the pine, stones, the cairn, the bell.
+  // The table and the stool, the pine, the cairn, the bell, the bookcase, stones.
   if (abs(x) < 0.97 + WIDE && z > -0.56 - WIDE && z < 0.52 + WIDE) return false;
   if (hypot(x, z - 0.8) < 0.3 + WIDE * 0.7 || hypot(x - PINE.x, z - PINE.z) < 0.42 + WIDE || hypot(x - CAIRN.x, z - CAIRN.z) < 0.85 + WIDE) return false;
-  const [px, pz] = toPavilion(x, z), out = max(abs(px), abs(pz));
+  const [px, pz] = toNook(x, z);
   if (hypot(px - BELL.x, pz - BELL.z) < 0.42 + WIDE) return false;
-  if (out < PAVILION.base + WIDE) {
-    // In by the front, between the pillars; along the other sides runs a bench.
-    if (abs(px) < 0.75 - WIDE * 0.5 && pz > 0) return true;
-    return abs(px) < PAVILION.half - 0.42 - WIDE * 0.5 && pz > CASE.z + CASE.deep / 2 + WIDE && pz < PAVILION.half - WIDE * 0.5;
-  }
+  if (abs(px - CASE.x) < CASE.wide / 2 + WIDE && abs(pz - CASE.z) < CASE.deep / 2 + WIDE) return false;
   for (const o of rocks) if (o.r && hypot(x - o.x, z - o.z) < o.r + WIDE * 0.8) return false;
   const { down, off } = onStairs(x, z);
   if (down > -0.2 && down < LONG + 1 && abs(off) < STAIR.wide - 0.1) return true;

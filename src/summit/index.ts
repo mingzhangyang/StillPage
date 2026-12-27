@@ -8,10 +8,10 @@ import { V } from '../room/shapes';
 import { clouds } from './clouds';
 import { summit } from './ground';
 import { hourAt } from './hours';
-import { CASE, footing, fromPavilion, PAVILION, toPavilion } from './land';
+import { CASE, footing, fromNook, toNook } from './land';
 import { birds } from './life';
 import { matters } from './matter';
-import { FRAME, MOUTH, pavilion } from './pavilion';
+import { FRAME, MOUTH, nook } from './nook';
 import { pine } from './pine';
 import { yonder } from './range';
 import { heavens } from './sky';
@@ -21,13 +21,13 @@ import { fleece, wool } from './wool';
 import { file } from '../files';
 import { tr } from '../i18n';
 
-/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or walk over to the pavilion and strike the bell. */
+/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or walk over to the bookcase and strike the bell. */
 
 /** The book lies open on the table. */
 const rest = new THREE.Matrix4().makeTranslation(0, TOP, 0);
 const inwards = rest.clone().invert();
 /** Where to stand before the bookcase, and before the bell. */
-const BEFORE = new THREE.Vector2(...fromPavilion(CASE.x, CASE.z + 0.86)), TO_RING = new THREE.Vector2(...fromPavilion(MOUTH.x + 0.12, MOUTH.z + 1.22));
+const BEFORE = new THREE.Vector2(...fromNook(CASE.x, CASE.z + 0.86)), TO_RING = new THREE.Vector2(...fromNook(MOUTH.x + 0.12, MOUTH.z + 1.22));
 
 async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
   const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -63,12 +63,12 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   const sky = heavens(renderer), { now } = sky, stuff = matters(sky, { granite, graniteRelief, turf, turfRelief, growth, bark, barkRelief, planks });
   const flock = wool(renderer);
   const below = clouds(renderer, sky, { wool: flock, fleece: fleece(renderer), sea }, small);
-  const mountain = summit(sky, stuff, small), roofed = pavilion(stuff), laid = table(stuff, now.clock), flying = birds(7);
-  /** All that lies beyond the table, and out of sight while the reader is bent over the book; but for the pavilion, whose lamp would be missed. */
+  const mountain = summit(sky, stuff, small), corner = nook(stuff), laid = table(stuff, now.clock), flying = birds(7);
+  /** All that lies beyond the table, and out of sight while the reader is bent over the book. */
   const beyond = new THREE.Group();
-  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), flying.mesh);
+  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), corner.group, flying.mesh);
   const world = new THREE.Scene();
-  world.add(beyond, roofed.group, laid.group);
+  world.add(beyond, laid.group);
 
   /* The one light in the sky, sun or moon. */
   const sun = new THREE.DirectionalLight('#fff', 1), REACH = 17;
@@ -82,7 +82,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   sun.target.position.set(1.5, 0.5, 0);
   world.add(sun, sun.target);
 
-  /* Books: on the table, and in the bookcase in the pavilion */
+  /* Books: on the table, and in the bookcase */
   const stock = library(sharpest, small, [...books, notebook]);
   const frame = new THREE.Group();
   frame.matrixAutoUpdate = false;
@@ -106,7 +106,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     },
   });
   /** A place in the bookcase: how far along, and on which board, counted from below. */
-  const onBoard = (along: number, row: number) => new THREE.Matrix4().makeTranslation(CASE.x - CASE.wide / 2 + along, PAVILION.floor + CASE.foot + row * CASE.row, CASE.z + CASE.deep / 2 - 0.045).premultiply(FRAME).premultiply(inwards);
+  const onBoard = (along: number, row: number) => new THREE.Matrix4().makeTranslation(CASE.x - CASE.wide / 2 + along, CASE.y + CASE.foot + row * CASE.row, CASE.z + CASE.deep / 2 - 0.045).premultiply(FRAME).premultiply(inwards);
   const sizes = books.map((v, n) => sizeOf(n, v.lang)), half = Math.ceil(books.length / 2);
   [books.slice(0, half), books.slice(half)].forEach((row, r) => {
     const from = r * half;
@@ -121,7 +121,6 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     // A flame is as bright by day as by night, but the eye makes less of it.
     laid.lamp.intensity = 0.2 * lamp * flicker();
     laid.burn(lamp, 1.6 / light.exposure);
-    roofed.burn(light.lamps * (0.97 + 0.03 * flicker()));
   };
 
   /* The eye gets used to what it looks at: the page by the lantern, or the clouds. */
@@ -131,11 +130,6 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     const to = V(laid.lamp.position.x, laid.lamp.position.y - TOP, laid.lamp.position.z), d2 = to.lengthSq();
     const light0 = sunLight.value.y * Math.max(0, lightWay.value.y) * 0.8 + skyLight.value.y * 0.95 + (0.2 * lamp * 0.33 * to.y) / Math.sqrt(d2) / d2;
     return THREE.MathUtils.clamp(0.68 / ((light0 * 0.78) / Math.PI) / light.exposure, 0.3, 5);
-  };
-  /** Under the roof by day it takes in more light. */
-  const shaded = () => {
-    const [x, z] = toPavilion(camera.position.x, camera.position.z);
-    return 1 + 0.6 * (1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(x), Math.abs(z)), PAVILION.half - 0.2, PAVILION.base + 0.5)) * (1 - light.lamps);
   };
 
   return {
@@ -186,15 +180,15 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     },
     useful: () => ({
       lamp: { at: new THREE.Matrix4().makeTranslation(LAMP), reach: [new THREE.Box3(V(-0.08, 0, -0.08), V(0.08, 0.34, 0.08))] },
-      bell: { at: FRAME.clone().multiply(new THREE.Matrix4().makeTranslation(MOUTH)), reach: [new THREE.Box3(V(-0.23, -0.02, -0.23), V(0.23, 0.6, 0.23)), new THREE.Box3(V(-0.08, 0, 0.2), V(0.08, 0.9, 0.95))], stand: TO_RING.clone(), use: () => (roofed.ring(calm()) ? 'bell' : null) },
+      bell: { at: FRAME.clone().multiply(new THREE.Matrix4().makeTranslation(MOUTH)), reach: [new THREE.Box3(V(-0.23, -0.02, -0.23), V(0.23, 0.6, 0.23)), new THREE.Box3(V(-0.08, 0, 0.2), V(0.08, 0.9, 0.95))], stand: TO_RING.clone(), use: () => (corner.ring(calm()) ? 'bell' : null) },
     }),
-    /** Where the glance meets the ground, or the floor of the pavilion; or some way off if it goes out over the clouds. */
+    /** Where the glance meets the ground, or before the bookcase; or some way off if it goes out over the clouds. */
     spotAt(ray) {
       const p = V(0, 0, 0);
       for (let far0 = 0.4; far0 < 30; far0 += 0.08) {
         ray.at(far0, p);
-        const [x, z] = toPavilion(p.x, p.z);
-        if (Math.abs(x - CASE.x) < CASE.wide / 2 && Math.abs(z - CASE.z) < CASE.deep / 2 && p.y > PAVILION.floor && p.y < PAVILION.floor + CASE.tall) return BEFORE.clone();
+        const [x, z] = toNook(p.x, p.z);
+        if (Math.abs(x - CASE.x) < CASE.wide / 2 && Math.abs(z - CASE.z) < CASE.deep / 2 && p.y > CASE.y && p.y < CASE.y + CASE.tall) return BEFORE.clone();
         if (p.y < footing(p.x, p.z)) break;
       }
       return new THREE.Vector2(p.x, p.z);
@@ -204,9 +198,9 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       return !!at && Math.abs(at.x) < 1.05 && at.z > -0.62 && at.z < 1.3;
     },
     standFor(k, neck) {
-      const at = k.home.p.clone().applyMatrix4(rest), [x, z] = toPavilion(neck.x, neck.z), [bx] = toPavilion(at.x, at.z);
-      if (Math.hypot(at.x - neck.x, at.z - neck.z) < 1.45 && z > CASE.z && Math.abs(x) < PAVILION.half) return null;
-      return new THREE.Vector2(...fromPavilion(THREE.MathUtils.clamp(bx, -0.6, 0.6), CASE.z + 0.84));
+      const at = k.home.p.clone().applyMatrix4(rest), [, z] = toNook(neck.x, neck.z), [bx] = toNook(at.x, at.z);
+      if (Math.hypot(at.x - neck.x, at.z - neck.z) < 1.45 && z > CASE.z + CASE.deep) return null;
+      return new THREE.Vector2(...fromNook(THREE.MathUtils.clamp(bx, -0.6, 0.6), CASE.z + 0.84));
     },
     live(dt, _neck, _afoot, over) {
       const still = calm();
@@ -214,11 +208,11 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
         clock += dt;
         now.clock.value = clock;
         burn();
-        roofed.live(dt, clock);
+        corner.live(dt, clock);
       }
       flying.mesh.visible = now.night.value < 0.5;
       flying.fly(clock);
-      eye.adapt(over, over ? page() : shaded(), still ? 0 : dt);
+      eye.adapt(over, over ? page() : 1, still ? 0 : dt);
       return !still;
     },
   };
@@ -229,15 +223,15 @@ export const place: Place = {
   words: tr<Place['words']>(
     {
       back: '回到石桌边', up: '抬头看云海', down: '低头看书',
-      around: '点击地面走过去 · 去亭子边敲一声钟', keyed: '按 B 敲钟 · 按 Tab 选一本书 · 用 WASD 在山顶走走',
+      around: '点击地面走过去 · 去敲一声钟', keyed: '按 B 敲钟 · 按 Tab 选一本书 · 用 WASD 在山顶走走',
       bring: '带回石桌读', away: '放回书架', near: '在石桌上',
-      full: (title) => `石桌上放不下了，${title}已放回亭中的书架`,
+      full: (title) => `石桌上放不下了，${title}已放回书架`,
     },
     {
       back: 'Back to the stone table', up: 'Look at the clouds', down: 'Look at the book',
-      around: 'Click the ground to walk · Ring the bell by the pavilion', keyed: 'B to ring the bell · Tab to pick a book · WASD to walk',
+      around: 'Click the ground to walk · Go and ring the bell', keyed: 'B to ring the bell · Tab to pick a book · WASD to walk',
       bring: 'Read at the table', away: 'Put it back', near: 'on the stone table',
-      full: (title) => `No room on the stone table: ${title} is back in the pavilion`,
+      full: (title) => `No room on the stone table: ${title} is back in the bookcase`,
     },
   ),
   build,
