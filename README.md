@@ -76,11 +76,11 @@ Early in the morning mist lies between the trunks and the sun comes through it; 
 
 ## The summit / 山顶云海
 
-You sit at a slab of granite on a terrace high above the clouds, an old pine on your left, a bookcase and a bronze bell on your right. Between the clouds one looks down into wooded valleys, ridges stand out of them like islands, and beyond rise the snow mountains. They are real ones: Gongga Shan (7556 m) and its neighbours, as they stand to the west of a height above the Yanzigou in Sichuan, worked out from a survey of the earth. Click the ground to get up and walk about: to the brink, where pillars of rock stand in the clouds, over to the other books, or down the steps at the back to a cairn with prayer flags. Strike the bell, and with sound on the mountains give it back.
+You sit at a slab of granite on a terrace high above the clouds, an old pine on your left, a bronze bell on your right. Between the clouds one looks down into wooded valleys, ridges stand out of them like islands, and beyond rise the snow mountains. They are real ones: Gongga Shan (7556 m) and its neighbours, as they stand to the west of a height above the Yanzigou in Sichuan, worked out from a survey of the earth. Click the ground to get up and walk about: to the brink, where pillars of rock stand in the clouds, over to the bell, or down the steps at the back to a cairn with prayer flags. Strike the bell, and with sound on the mountains give it back. The books on your table have come up with you; for any other, go back to the library.
 
 The sun rises behind you and lights the snow first; when it is low and at your back, look for your own shadow on the clouds, with rings of colour round it. In the evening it goes down beside the mountains. At night there are stars, and the lights of villages under the clouds. The clouds drift all the time, and never lie the same way twice.
 
-你坐在云层之上的一方山顶平台，面前是一张花岗岩石桌，左边一棵老松，右边是书架和一口铜钟。云散开的地方看得见谷里的山林，几道山脊像岛一样露出来，再远就是雪山。山是真的：在四川隔着燕子沟看到的贡嘎山（7556 米）和它周围的群峰，由地形测量数据推算而来。点击地面起身走走：到崖边看立在云里的石柱，去书架取书，或者从背后的石阶下到挂着经幡的玛尼堆。开着声音敲一下钟，能听到群山的回声。
+你坐在云层之上的一方山顶平台，面前是一张花岗岩石桌，左边一棵老松，右边一口铜钟。云散开的地方看得见谷里的山林，几道山脊像岛一样露出来，再远就是雪山。山是真的：在四川隔着燕子沟看到的贡嘎山（7556 米）和它周围的群峰，由地形测量数据推算而来。点击地面起身走走：到崖边看立在云里的石柱，走到钟前，或者从背后的石阶下到挂着经幡的玛尼堆。开着声音敲一下钟，能听到群山的回声。桌上的几本书是随你带上来的，想换别的书就回图书馆拿。
 
 太阳从你身后升起，先照亮对面的雪；太阳低、又在背后的时候，可以在云上找找自己的影子，它外面有一圈圈彩色的光，叫佛光。傍晚太阳落在雪山旁边。夜里有星空，和云下村镇的灯火。云一直在飘，每次来都不一样。
 
@@ -146,7 +146,7 @@ The beach is built in code under `src/shore/`: the bay and its dunes, the sea wi
 
 The woods are built in code under `src/woods/`: every spruce, pine and birch with its boughs, the cabin log by log, bridge, brook, rocks, ferns, the table, chair, lantern and tea things. Needles, leaves, plants, ground, bark and stone in `public/woods/` are cut from photographs of [Poly Haven](https://polyhaven.com) (CC0); [`scripts/woods`](scripts/woods/README.md) says from which, and makes them.
 
-The summit is built in code under `src/summit/`: the clouds, the sky, terrace, rocks and pine, bookcase, bell, table and lantern. The mountains in `public/summit/range*` are worked out by [`scripts/summit`](scripts/summit/README.md) from the heights the Space Shuttle measured in 2000 (SRTM, NASA and USGS, public domain); granite and turf are from [Poly Haven](https://polyhaven.com) (CC0).
+The summit is built in code under `src/summit/`: the clouds, the sky, terrace, rocks and pine, bell, table and lantern. The mountains in `public/summit/range*` are worked out by [`scripts/summit`](scripts/summit/README.md) from the heights the Space Shuttle measured in 2000 (SRTM, NASA and USGS, public domain); granite and turf are from [Poly Haven](https://polyhaven.com) (CC0).
 
 `public/room/light*` holds the light of the hall, traced ahead of time, that of the lamps apart from that of the sky; `src/room/sky.ts` has the colours of each hour. After changing the hall or its lamps, make the same change in `scripts/light/bake.cpp` and run `sh scripts/light/bake.sh`; it needs g++ and Python with numpy and Pillow, and takes a few minutes.
 
@@ -171,6 +171,6 @@ An internal specimen of palettes, type and the brand mark, separate from the pro
 | 4 | Time of day, desk lamp, sounds | Done |
 | 5 | Beach: read on a lounger, walk along the bay | Done |
 | 6 | Cabin in the woods: tea and a book at the table, walk among the trees | Done |
-| 7 | Summit above a sea of clouds: read at the brink, walk to the books, strike the bell | Done |
+| 7 | Summit above a sea of clouds: read at the brink, strike the bell | Done |
 
 Design document / 设计文档：[docs/DESIGN.md](docs/DESIGN.md).

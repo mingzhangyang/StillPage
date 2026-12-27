@@ -3,15 +3,15 @@ import { clamp, dice, hypot, noise, PI, step } from '../room/chance';
 import { card, type Cell, CELLS, LEAF, pineLimb } from '../room/growth';
 import { Joiner } from '../room/joiner';
 import { Mould, V, type V3 } from '../room/shapes';
-import { beyond, brink, CAIRN, CASE, fromNook, ground, KNOLL, MIDDLE, NEEDLES, NOOK, onStairs, PINE, rocks, STAIR, stairAt, toNook } from './land';
+import { beyond, brink, CAIRN, ground, KNOLL, MIDDLE, NEEDLES, onStairs, PINE, rocks, STAIR, stairAt, TO_RING } from './land';
 import type { Matters } from './matter';
 import type { Heavens } from './sky';
 
 /* The summit itself: rock and turf, down to where it is lost in the clouds; stones, steps, a cairn with flags, and what manages to grow up here. */
 
-/** Ways that have been walked a thousand times: from the table to the books, and to the steps. */
+/** Ways that have been walked a thousand times: from the table to the bell, and to the steps. */
 const WALKED: [number, number][][] = [
-  [[0.9, 1.1], [2.2, 0.2], [3.6, -1.7], fromNook(0, 2.9), fromNook(CASE.x, CASE.z + 0.7)],
+  [[0.9, 1.1], [2.2, 0.2], [3.9, -1.2], TO_RING],
   [[-0.6, 1.5], [-2.6, 4.4], [-4.3, 8.6], [STAIR.x, STAIR.z - 0.3]],
 ];
 export function worn(x: number, z: number): number {
@@ -125,9 +125,6 @@ export function summit({ now }: Heavens, { rock, leaves, shade, smooth }: Matter
     const [x, y, z] = stairAt((i + 0.5) * STAIR.deep), wide = STAIR.wide * 2 * roll.between(0.98, 1.14);
     hewn.board(V(wide, 0.34, STAIR.deep + 0.16), turned(x + roll.between(-0.04, 0.04), y - 0.17 + STAIR.high * 0.5, z, -STAIR.turn + roll.between(-0.05, 0.05), roll.between(-0.012, 0.02), roll.between(-0.015, 0.015)), {}, 0.03);
   }
-  // The flat stone under the bookcase.
-  const [caseX, caseZ] = fromNook(CASE.x, CASE.z + 0.03);
-  hewn.board(V(CASE.wide + 0.36, 0.4, CASE.deep + 0.34), turned(caseX, CASE.y - 0.2, caseZ, NOOK.turn), {}, 0.02);
   group.add(throws(new THREE.Mesh(hewn.mould.geometry(), rock('hewn', 'smoothstep(0.8, 1.0, f.y) * (n1 * 0.9 - 0.42)', 'vec3(0.78, 0.77, 0.75)'))));
 
   /* ---------- Flags ---------- */
@@ -191,8 +188,8 @@ export function summit({ now }: Heavens, { rock, leaves, shade, smooth }: Matter
   const kinds = [tuft(CELLS.grass, 4, 0.13, 0.2), tuft(CELLS.grass, 5, 0.2, 0.26), tuft(CELLS.grass, 3, 0.09, 0.15), flower(CELLS.buttercup[0], 0.07, 0.034), flower(CELLS.windflower[0], 0.06, 0.036)], stands: THREE.Matrix4[][] = kinds.map(() => []);
   const wanted = small ? 1700 : 4200, up = V(0, 1, 0), lean = V(0, 0, 0), spin = new THREE.Quaternion(), tip = new THREE.Quaternion();
   for (let tries = 0, n = 0; n < wanted && tries < wanted * 12; tries++) {
-    const a = roll() * PI * 2, r = 20 * Math.sqrt(roll()), x = MIDDLE.x + Math.sin(a) * r, z = MIDDLE.z - Math.cos(a) * r, out = beyond(x, z), [px, pz] = toNook(x, z), { down, off } = onStairs(x, z);
-    if ((Math.abs(px - CASE.x) < CASE.wide / 2 + 0.2 && Math.abs(pz - CASE.z) < CASE.deep / 2 + 0.25) || (Math.abs(x) < 0.85 && z > -0.45 && z < 0.9) || (down > -0.4 && Math.abs(off) < 1.05)) continue;
+    const a = roll() * PI * 2, r = 20 * Math.sqrt(roll()), x = MIDDLE.x + Math.sin(a) * r, z = MIDDLE.z - Math.cos(a) * r, out = beyond(x, z), { down, off } = onStairs(x, z);
+    if ((Math.abs(x) < 0.85 && z > -0.45 && z < 0.9) || (down > -0.4 && Math.abs(off) < 1.05)) continue;
     const y = ground(x, z), sx = ground(x + 0.12, z) - y, sz = ground(x, z + 0.12) - y;
     if (hypot(sx, sz) > 0.12 || y < -12 || roll() < worn(x, z) * 1.2) continue;
     // In drifts, thickest in the hollows and along the brink.

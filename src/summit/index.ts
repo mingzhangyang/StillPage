@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
+import { library, notebookSize, sizeOf } from '../room/books';
 import { pickable } from '../room/picks';
 import { fills } from '../room/fills';
 import { Exposure, picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { V } from '../room/shapes';
+import { belfry, FRAME, MOUTH } from './bell';
 import { clouds } from './clouds';
 import { summit } from './ground';
 import { hourAt } from './hours';
-import { CASE, footing, fromNook, toNook } from './land';
+import { footing, TO_RING } from './land';
 import { birds } from './life';
 import { matters } from './matter';
-import { FRAME, MOUTH, nook } from './nook';
 import { pine } from './pine';
 import { yonder } from './range';
 import { heavens } from './sky';
@@ -21,15 +21,12 @@ import { fleece, wool } from './wool';
 import { file } from '../files';
 import { tr } from '../i18n';
 
-/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or walk over to the bookcase and strike the bell. */
+/* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or get up and strike the bell. */
 
 /** The book lies open on the table. */
 const rest = new THREE.Matrix4().makeTranslation(0, TOP, 0);
-const inwards = rest.clone().invert();
-/** Where to stand before the bookcase, and before the bell. */
-const BEFORE = new THREE.Vector2(...fromNook(CASE.x, CASE.z + 0.86)), TO_RING = new THREE.Vector2(...fromNook(MOUTH.x + 0.12, MOUTH.z + 1.22));
 
-async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
+async function build({ renderer, camera, books, notebook, print, calm }: Kit): Promise<Stage> {
   const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const small = Math.min(screen.width, screen.height) < 500;
   const loader = new THREE.TextureLoader();
@@ -63,10 +60,10 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   const sky = heavens(renderer), { now } = sky, stuff = matters(sky, { granite, graniteRelief, turf, turfRelief, growth, bark, barkRelief, planks });
   const flock = wool(renderer);
   const below = clouds(renderer, sky, { wool: flock, fleece: fleece(renderer), sea }, small);
-  const mountain = summit(sky, stuff, small), corner = nook(stuff), laid = table(stuff, now.clock), flying = birds(7);
+  const mountain = summit(sky, stuff, small), bell = belfry(stuff), laid = table(stuff, now.clock), flying = birds(7);
   /** All that lies beyond the table, and out of sight while the reader is bent over the book. */
   const beyond = new THREE.Group();
-  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), corner.group, flying.mesh);
+  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), bell.group, flying.mesh);
   const world = new THREE.Scene();
   world.add(beyond, laid.group);
 
@@ -82,7 +79,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   sun.target.position.set(1.5, 0.5, 0);
   world.add(sun, sun.target);
 
-  /* Books: on the table, and in the bookcase */
+  /* Books */
   const stock = library(sharpest, small, [...books, notebook]);
   const frame = new THREE.Group();
   frame.matrixAutoUpdate = false;
@@ -91,7 +88,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   /** Books shine a little by themselves, as much as is right in the hall; that must not grow with what the eye makes of the night. */
   const dimmed = { value: 1 };
   const picks = pickable({
-    frame, surface: laid.surface, camera, stock, leather, notebook, print, anisotropy: sharpest, room: books.length + own + 1,
+    frame, surface: laid.surface, camera, stock, leather, notebook, print, anisotropy: sharpest, room: books.length + 1,
     table: { at: new THREE.Matrix4(), piles: [[-0.545, 0.14], [0.545, 0.14], [0.27, -0.27]] },
     lit: (m, also) => {
       m.onBeforeCompile = (shader) => {
@@ -105,14 +102,8 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       return m;
     },
   });
-  /** A place in the bookcase: how far along, and on which board, counted from below. */
-  const onBoard = (along: number, row: number) => new THREE.Matrix4().makeTranslation(CASE.x - CASE.wide / 2 + along, CASE.y + CASE.foot + row * CASE.row, CASE.z + CASE.deep / 2 - 0.045).premultiply(FRAME).premultiply(inwards);
-  const sizes = books.map((v, n) => sizeOf(n, v.lang)), half = Math.ceil(books.length / 2);
-  [books.slice(0, half), books.slice(half)].forEach((row, r) => {
-    const from = r * half;
-    let along = r ? CASE.wide - row.reduce((sum, _, i) => sum + sizes[from + i].x + 0.0015, 0.02) : 0.02;
-    row.forEach((volume, i) => { const { x } = sizes[from + i]; picks.add(volume, onBoard(along + x / 2, CASE.rows - 1 - r), sizes[from + i]); along += x + 0.0015; });
-  });
+  // There are no shelves up here: of the library's books, only those that lie on the table are to be seen.
+  books.forEach((volume, n) => picks.add(volume, null, sizeOf(n, volume.lang)));
 
   const see = picture(renderer, world, camera, below.veil);
   let light = hourAt(12), hour = NaN, lamp = 0, clock = 40 + Math.random() * 900, updates = 0, charted = false;
@@ -167,28 +158,19 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       dimmed.value = 1 / (light.exposure * eye.gain);
       see.take(light.exposure * eye.gain, eye.close);
     },
-    shelve(mine, noted) {
+    shelve(_mine, noted) {
       picks.forget(books.length);
-      const spines = stock.mine(mine), thick = sizesOf(mine);
-      let along = 0.02, row = CASE.rows - 3;
-      mine.forEach((volume, i) => {
-        if (along + thick[i].x > CASE.wide - 0.02) { along = 0.02; row--; }
-        picks.add(volume, onBoard(along + thick[i].x / 2, Math.max(0, row)), thick[i], spines[i]);
-        along += thick[i].x + 0.0012;
-      });
-      if (noted) picks.add(notebook, onBoard(CASE.wide - 0.05, CASE.rows - 1), notebookSize());
+      if (noted) picks.add(notebook, null, notebookSize());
     },
     useful: () => ({
       lamp: { at: new THREE.Matrix4().makeTranslation(LAMP), reach: [new THREE.Box3(V(-0.08, 0, -0.08), V(0.08, 0.34, 0.08))] },
-      bell: { at: FRAME.clone().multiply(new THREE.Matrix4().makeTranslation(MOUTH)), reach: [new THREE.Box3(V(-0.23, -0.02, -0.23), V(0.23, 0.6, 0.23)), new THREE.Box3(V(-0.08, 0, 0.2), V(0.08, 0.9, 0.95))], stand: TO_RING.clone(), use: () => (corner.ring(calm()) ? 'bell' : null) },
+      bell: { at: FRAME.clone().multiply(new THREE.Matrix4().makeTranslation(MOUTH)), reach: [new THREE.Box3(V(-0.23, -0.02, -0.23), V(0.23, 0.6, 0.23)), new THREE.Box3(V(-0.08, 0, 0.2), V(0.08, 0.9, 0.95))], stand: new THREE.Vector2(...TO_RING), use: () => (bell.ring(calm()) ? 'bell' : null) },
     }),
-    /** Where the glance meets the ground, or before the bookcase; or some way off if it goes out over the clouds. */
+    /** Where the glance meets the ground, or some way off if it goes out over the clouds. */
     spotAt(ray) {
       const p = V(0, 0, 0);
       for (let far0 = 0.4; far0 < 30; far0 += 0.08) {
         ray.at(far0, p);
-        const [x, z] = toNook(p.x, p.z);
-        if (Math.abs(x - CASE.x) < CASE.wide / 2 && Math.abs(z - CASE.z) < CASE.deep / 2 && p.y > CASE.y && p.y < CASE.y + CASE.tall) return BEFORE.clone();
         if (p.y < footing(p.x, p.z)) break;
       }
       return new THREE.Vector2(p.x, p.z);
@@ -197,18 +179,14 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       const at = ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -TOP), V(0, 0, 0));
       return !!at && Math.abs(at.x) < 1.05 && at.z > -0.62 && at.z < 1.3;
     },
-    standFor(k, neck) {
-      const at = k.home.p.clone().applyMatrix4(rest), [, z] = toNook(neck.x, neck.z), [bx] = toNook(at.x, at.z);
-      if (Math.hypot(at.x - neck.x, at.z - neck.z) < 1.45 && z > CASE.z + CASE.deep) return null;
-      return new THREE.Vector2(...fromNook(THREE.MathUtils.clamp(bx, -0.6, 0.6), CASE.z + 0.84));
-    },
+    standFor: () => null,
     live(dt, _neck, _afoot, over) {
       const still = calm();
       if (!still) {
         clock += dt;
         now.clock.value = clock;
         burn();
-        corner.live(dt, clock);
+        bell.live(dt, clock);
       }
       flying.mesh.visible = now.night.value < 0.5;
       flying.fly(clock);
@@ -223,15 +201,13 @@ export const place: Place = {
   words: tr<Place['words']>(
     {
       back: '回到石桌边', up: '抬头看云海', down: '低头看书',
-      around: '点击地面走过去 · 去敲一声钟', keyed: '按 B 敲钟 · 按 Tab 选一本书 · 用 WASD 在山顶走走',
-      bring: '带回石桌读', away: '放回书架', near: '在石桌上',
-      full: (title) => `石桌上放不下了，${title}已放回书架`,
+      around: '点击地面走过去 · 去敲一声钟 · 别的书在图书馆里', keyed: '按 B 敲钟 · 按 Tab 选桌上的书 · 用 WASD 在山顶走走',
+      near: '在石桌上',
     },
     {
       back: 'Back to the stone table', up: 'Look at the clouds', down: 'Look at the book',
-      around: 'Click the ground to walk · Go and ring the bell', keyed: 'B to ring the bell · Tab to pick a book · WASD to walk',
-      bring: 'Read at the table', away: 'Put it back', near: 'on the stone table',
-      full: (title) => `No room on the stone table: ${title} is back in the bookcase`,
+      around: 'Click the ground to walk · Go and ring the bell · Other books are in the library', keyed: 'B to ring the bell · Tab for the books on the table · WASD to walk',
+      near: 'on the stone table',
     },
   ),
   build,

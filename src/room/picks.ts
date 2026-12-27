@@ -16,6 +16,8 @@ export interface Pick extends Pose {
   where: 'shelf' | 'hand' | 'desk' | 'open' | 'moving';
   /** At home it lies under others, out of sight. */
   deep: boolean;
+  /** It is at home in another place: here it can be had only while it lies on the table. */
+  away: boolean;
   nudge: number;
   hover: boolean;
   cell: number;
@@ -446,9 +448,10 @@ export function pickable({ frame, surface, support = 'desk', table, marked = fal
   };
 
   let shadows = false; // something on the desk has moved
+  const unseen = (k: Pick) => k.where === 'shelf' && (k.deep || k.away);
   const write = (k: Pick) => {
     const m = new THREE.Matrix4();
-    if (k.where !== 'open' && !(k.deep && k.where === 'shelf')) {
+    if (k.where !== 'open' && !unseen(k)) {
       const p = k.p.clone();
       if (k.nudge > 0.001) p.add(k.where === 'shelf' ? outward(k).multiplyScalar(0.045 * k.nudge) : V(0, 0.004, 0.022).applyQuaternion(level).multiplyScalar(k.nudge));
       m.compose(p, k.q, V(1, 1, 1));
@@ -530,7 +533,8 @@ export function pickable({ frame, surface, support = 'desk', table, marked = fal
 
   /* ---------- What the reader does ---------- */
 
-  const add = (volume: Volume, at: THREE.Matrix4, size: THREE.Vector3, spineOf?: { title: number; layout: Layout }, deep = false) => {
+  /** `at`: its place on a shelf, or null if there is none for it here. */
+  const add = (volume: Volume, at: THREE.Matrix4 | null, size: THREE.Vector3, spineOf?: { title: number; layout: Layout }, deep = false) => {
     const index = list.length;
     const known = spineOf ? null : stock.spine(volume.book);
     const { title, layout } = spineOf ?? { title: known!.titles[0], layout: known!.layout };
@@ -538,8 +542,8 @@ export function pickable({ frame, surface, support = 'desk', table, marked = fal
     const [b, binding] = fine[(index * 5) % fine.length];
     looks.push({ cloth: new THREE.Color(volume.cloth), title, binding, edge: b.gilt > 1 ? 1 : 0.2 });
     const home = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
-    at.decompose(home.p, home.q, new THREE.Vector3());
-    const k: Pick = { volume, index, size, home, p: home.p.clone(), q: home.q.clone(), where: 'shelf', deep, nudge: 0, hover: false, cell: -1 };
+    at?.decompose(home.p, home.q, new THREE.Vector3());
+    const k: Pick = { volume, index, size, home, p: home.p.clone(), q: home.q.clone(), where: 'shelf', deep, away: !at, nudge: 0, hover: false, cell: -1 };
     list.push(k);
     dress(books, index, k);
     write(k);
@@ -679,7 +683,7 @@ export function pickable({ frame, surface, support = 'desk', table, marked = fal
       const box = new THREE.Box3();
       const at = new THREE.Vector3();
       for (const k of list) {
-        if (k.deep && k.where === 'shelf') continue;
+        if (unseen(k)) continue;
         const away = k.p.distanceTo(ray.origin);
         const pad = away * (touch ? 0.02 : 0.006) + 0.002;
         let hit: THREE.Vector3 | null;

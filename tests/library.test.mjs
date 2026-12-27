@@ -1026,22 +1026,19 @@ test('on the summit the sun comes from behind on the left, and sets beside the m
   assert.deepEqual(hourAt(24), hourAt(0));
 });
 
-test('from the table one can walk to the books, the bell and the cairn, and nowhere over the brink', () => {
-  const { BELL, CAIRN, CASE, footing, fromNook, KNOLL, standable } = height;
+test('from the table one can walk to the bell and the cairn, and nowhere over the brink', () => {
+  const { BELL, CAIRN, footing, KNOLL, standable, TO_RING } = height;
   const start = waysUp.out.clone(), at = (x, z) => waysUp.keepClear(start.clone().set(x, z), null);
   assert.ok(standable(start.x, start.y), 'getting up');
   assert.ok(!standable(0, 0) && !standable(waysUp.seat.x, waysUp.seat.z));
-  const books = at(...fromNook(CASE.x, CASE.z + 0.86)), bell = at(...fromNook(BELL.x + 0.12, BELL.z + 1.22)), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
-  for (const [here, what, name] of [[books, CASE, 'bookcase'], [bell, BELL, 'bell']]) {
-    const there = fromNook(what.x, what.z);
-    assert.ok(Math.hypot(here.x - there[0], here.y - there[1]) < 1.5, `beside the ${name}`);
-    assert.ok(!standable(...there), `through the ${name}`);
-    assert.ok(Math.abs(footing(...there)) < 0.05, `the ${name} stands on level ground`);
-  }
+  const bell = at(...TO_RING), cairn = at(CAIRN.x - 1.2, CAIRN.z - 0.6);
+  assert.ok(Math.hypot(bell.x - BELL.x, bell.y - BELL.z) < 1.5, 'beside the bell');
+  assert.ok(!standable(BELL.x, BELL.z), 'through the bell');
+  assert.ok(Math.abs(footing(BELL.x, BELL.z)) < 0.05, 'the bell stands on level ground');
   assert.ok(Math.abs(footing(cairn.x, cairn.y) - KNOLL.y) < 0.3, 'on the knoll');
   // Whoever wants to go out over the clouds stops at the edge.
-  const goals = [books, bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];
-  for (const goal of goals) for (const [here, there] of [[start, goal], [goal, books]]) {
+  const goals = [bell, cairn, at(0, -30), at(-40, 0), at(25, 25)];
+  for (const goal of goals) for (const [here, there] of [[start, goal], [goal, bell]]) {
     const way = waysUp.findWay(here.clone(), there.clone());
     if (here.distanceTo(there) > 0.01) assert.ok(way.at(-1).distanceTo(there) < 0.8, `${there.toArray()} ends at ${way.at(-1)?.toArray()}`);
     let from = here, high = footing(from.x, from.y);

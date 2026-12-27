@@ -3,48 +3,35 @@ import { PI } from '../room/chance';
 import { type Finish, Joiner } from '../room/joiner';
 import { Mould, V } from '../room/shapes';
 import { bow, FINE, IRON, type Make, pipe, turned } from '../room/turnery';
-import { BELL, CASE, NOOK } from './land';
+import { BELL } from './land';
 import type { Matters } from './matter';
 
 /*
- * What stands in the corner on the right: a bookcase, with its back to the clouds, and a bronze
- * bell in a frame with a little roof, under whose corners hang chimes. Everything is laid out on a
- * plan of its own, whose +z is the way to the table.
+ * On the right of the terrace: a bronze bell in a frame with a little roof, under whose corners
+ * hang chimes. It is laid out on a plan of its own, whose +z is the side it is struck from.
  */
 
-export const FRAME = new THREE.Matrix4().makeRotationY(NOOK.turn).setPosition(NOOK.x, 0, NOOK.z);
+export const FRAME = new THREE.Matrix4().makeRotationY(BELL.turn).setPosition(BELL.x, 0, BELL.z);
 /** The middle of the bell's mouth. */
-export const MOUTH = V(BELL.x, 0.92, BELL.z);
+export const MOUTH = V(0, 0.92, 0);
 const BRONZE: Make = { tint: [0.17, 0.15, 0.085], sheen: [0.5, 0.75, 0] }, WORN: Make = { tint: [0.4, 0.27, 0.11], sheen: [0.62, 0.95, 0] };
 
-export function nook({ timber, smooth }: Matters) {
+export function belfry({ timber, smooth }: Matters) {
   const group = new THREE.Group();
   group.applyMatrix4(FRAME);
   const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
   const add = (mesh: THREE.Mesh, to: THREE.Object3D = group) => { mesh.castShadow = mesh.receiveShadow = true; to.add(mesh); return mesh; };
   const j = new Joiner(), red: Finish = { tint: [0.39, 0.142, 0.094], grey: 0.16 }, brown: Finish = { tint: [0.4, 0.25, 0.155], grey: 0.25 };
 
-  /* ---------- The bookcase ---------- */
-  const elm: Finish = { tint: [0.5, 0.31, 0.17], grey: 0.1 }, { x: cx, z: cz, wide: cw, deep: cd, tall, foot, rows, row, y } = CASE;
-  const high = foot + rows * row, upright = (x: number, up: number, z: number) => at(x, up, z, 0, 0, PI / 2);
-  for (const s of [-1, 1]) j.board(V(tall, 0.032, cd), upright(cx + s * (cw / 2 + 0.016), y + tall / 2, cz), elm, 0.003);
-  for (let r = 0; r <= rows; r++) j.board(V(cw, 0.026, cd - 0.012), V(cx, y + foot + r * row - 0.013, cz + 0.004), { ...elm, shade: r === rows ? 1 : 0.72 }, 0.002);
-  for (let i = 0; i < 9; i++) j.board(V(high - 0.06, cw / 9 - 0.002, 0.012), at(cx - cw / 2 + ((i + 0.5) * cw) / 9, y + high / 2 + 0.03, cz - cd / 2 + 0.008, 0, 0, PI / 2), { tint: [0.4, 0.24, 0.13], grey: 0.1, shade: 0.4 }, 0.002);
-  // Behind the boards, one that lets no light through between them.
-  j.board(V(cw, tall - 0.04, 0.008), V(cx, y + tall / 2 + 0.02, cz - cd / 2), { tint: [0.4, 0.24, 0.13], grey: 0.2, shade: 0.3 }, 0.001);
-  j.board(V(cw + 0.17, 0.034, cd + 0.07), V(cx, y + tall + 0.017, cz + 0.012), elm, 0.008);
-  j.board(V(cw, foot - 0.035, 0.022), V(cx, y + (foot - 0.026) / 2, cz + cd / 2 - 0.03), elm, 0.002);
-
-  /* ---------- The bell ---------- */
-  const [bx, bz] = [BELL.x, BELL.z], side = 0.46;
+  const side = 0.46;
   for (const s of [-1, 1]) {
-    j.log([V(bx + s * (side + 0.05), -0.2, bz), V(bx + s * side, 0.9, bz), V(bx + s * (side - 0.03), 1.86, bz)], (i) => 0.058 - i * 0.003, red, { sides: 14, uneven: 0.02 });
-    for (const t of [-1, 1]) j.log([V(bx + s * (side + 0.045), 0.46, bz), V(bx + s * (side + 0.05), -0.06, bz + t * 0.36)], 0.028, red, { sides: 9 });
+    j.log([V(s * (side + 0.05), -0.2, 0), V(s * side, 0.9, 0), V(s * (side - 0.03), 1.86, 0)], (i) => 0.058 - i * 0.003, red, { sides: 14, uneven: 0.02 });
+    for (const t of [-1, 1]) j.log([V(s * (side + 0.045), 0.46, 0), V(s * (side + 0.05), -0.06, t * 0.36)], 0.028, red, { sides: 9 });
   }
-  j.log([V(bx - side - 0.2, 1.72, bz), V(bx, 1.735, bz), V(bx + side + 0.2, 1.72, bz)], 0.052, red, { sides: 12 });
-  j.board(V(side * 2 - 0.04, 0.06, 0.04), V(bx, 0.42, bz), red, 0.005);
-  for (const s of [-1, 1]) j.board(V(side * 2 + 0.62, 0.028, 0.23), at(bx, 1.93, bz + s * 0.095, s * 0.5), { ...brown, grey: 0.5, moss: 0.3 }, 0.004);
-  j.log([V(bx - side - 0.32, 1.985, bz), V(bx + side + 0.32, 1.985, bz)], 0.022, brown, { sides: 8 });
+  j.log([V(-side - 0.2, 1.72, 0), V(0, 1.735, 0), V(side + 0.2, 1.72, 0)], 0.052, red, { sides: 12 });
+  j.board(V(side * 2 - 0.04, 0.06, 0.04), V(0, 0.42, 0), red, 0.005);
+  for (const s of [-1, 1]) j.board(V(side * 2 + 0.62, 0.028, 0.23), at(0, 1.93, s * 0.095, s * 0.5), { ...brown, grey: 0.5, moss: 0.3 }, 0.004);
+  j.log([V(-side - 0.32, 1.985, 0), V(side + 0.32, 1.985, 0)], 0.022, brown, { sides: 8 });
   add(j.mesh(timber));
 
   const metal = smooth('metal'), bell = new THREE.Group(), cast = new Mould(FINE), O = V(0, 0, 0);
@@ -62,7 +49,7 @@ export function nook({ timber, smooth }: Matters) {
   const shackle = new Mould(FINE);
   pipe(shackle, bow([V(0, 0.062, 0.05), V(0, 0, 0.056), V(0, -0.115, 0.03), V(0, -0.135, 0), V(0, -0.115, -0.03), V(0, 0, -0.056), V(0, 0.062, -0.05), V(0, 0.075, 0), V(0, 0.062, 0.05)], 30), () => 0.008, IRON, 8);
   add(new THREE.Mesh(shackle.geometry(), metal), bell);
-  bell.position.set(bx, MOUTH.y + 0.72, bz);
+  bell.position.set(0, MOUTH.y + 0.72, 0);
   // A short beam on two ropes to strike it with.
   const striker = new THREE.Group(), beam = new Joiner(), REACH = 0.71, REST = 0.36;
   beam.log([V(0, 0, 0.42), V(0, 0, 0)], 0.036, { tint: [0.6, 0.44, 0.27], grey: 0.4 }, { sides: 14 });
@@ -73,7 +60,7 @@ export function nook({ timber, smooth }: Matters) {
     const mesh = add(new THREE.Mesh(rope.geometry(), metal));
     return { mesh, along: 0.21 + s * 0.13 };
   });
-  add(new THREE.Mesh((() => { const arm = new Joiner(); for (const s of [-1, 1]) arm.board(V(0.62, 0.045, 0.04), at(bx + s * 0.05, 1.79, bz + 0.33, 0, PI / 2), red, 0.004); return arm.mould.geometry(); })(), timber));
+  add(new THREE.Mesh((() => { const arm = new Joiner(); for (const s of [-1, 1]) arm.board(V(0.62, 0.045, 0.04), at(s * 0.05, 1.79, 0.33, 0, PI / 2), red, 0.004); return arm.mould.geometry(); })(), timber));
   group.add(bell, striker);
 
   /* ---------- Chimes, under the corners of its roof ---------- */
@@ -85,7 +72,7 @@ export function nook({ timber, smooth }: Matters) {
     turned(m, [[0, -0.01], [0.013, 0], [0, 0.01]], V(0, -0.185, 0), IRON, 10);
     // The leaf that catches the wind.
     for (const s of [1, -1]) { const first = m.count; for (const [x, y] of [[0, -0.28], [-0.03, -0.32], [-0.022, -0.36], [0, -0.375], [0.022, -0.36], [0.03, -0.32]]) m.point(V(x, y, 0), V(0, 0, s), 0, 0, { tint: [0.3, 0.2, 0.08], sheen: [0.5, 0.9, 0] }); for (let i = 1; i < 5; i++) if (s > 0) m.faces.push(first, first + i, first + i + 1); else m.faces.push(first, first + i + 1, first + i); }
-    hung.position.set(bx + (k < 2 ? 1 : -1) * (side + 0.26), 1.862, bz + (k % 2 ? 1 : -1) * 0.17);
+    hung.position.set((k < 2 ? 1 : -1) * (side + 0.26), 1.862, (k % 2 ? 1 : -1) * 0.17);
     add(new THREE.Mesh(m.geometry(), metal), hung);
     group.add(hung);
     return hung;
@@ -96,10 +83,10 @@ export function nook({ timber, smooth }: Matters) {
   let struck = -1, loud = 0;
   const swing = (gap: number, t: number) => {
     const rise = REACH - Math.sqrt(REACH * REACH - (gap - REST) ** 2);
-    striker.position.set(bx, MOUTH.y + 0.125 + rise, bz + 0.206 + gap - 0.12);
+    striker.position.set(0, MOUTH.y + 0.125 + rise, 0.206 + gap - 0.12);
     ropes.forEach(({ mesh, along }) => {
       mesh.position.copy(striker.position).add(V(0, 0.03, along));
-      const top = V(bx, 1.79, bz + 0.33 + (along - 0.21)), d = top.clone().sub(mesh.position);
+      const top = V(0, 1.79, 0.33 + (along - 0.21)), d = top.clone().sub(mesh.position);
       mesh.scale.set(1, d.length(), 1);
       mesh.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
     });

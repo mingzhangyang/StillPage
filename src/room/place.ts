@@ -56,7 +56,7 @@ export interface Stage {
   spotAt: (ray: THREE.Ray, neck: THREE.Vector3) => THREE.Vector2;
   /** Whether a click there means nothing to somebody who sits. */
   atSeat: (ray: THREE.Ray) => boolean;
-  /** Where to stand to take a book; null if it can be had from here. */
+  /** Where to stand to take a book from its shelf; null if it can be had from here. */
   standFor: (k: Pick, neck: THREE.Vector3, seated: boolean) => THREE.Vector2 | null;
   /** Everything that moves by itself goes on by `dt` seconds. Without this, or if it answers false, nothing does. */
   live?: (dt: number, neck: THREE.Vector3, afoot: boolean, over: boolean) => boolean;
@@ -78,8 +78,11 @@ export interface Place {
     back: string; up: string; down: string;
     /** Hints for the first time the head is raised, with and without a pointer. */
     around: string; keyed: string;
-    bring: string; away: string; near: string;
-    full: (title: string) => string;
+    /** Said of a book that lies on the table. */
+    near: string;
+    /** Take a book from its shelf to the table, or put it back; and what is said of one that had to make room. Not where there are no shelves. */
+    bring?: string; away?: string;
+    full?: (title: string) => string;
   };
   build: (kit: Kit) => Promise<Stage>;
 }
