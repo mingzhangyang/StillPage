@@ -242,10 +242,8 @@ const host: Host = {
     set();
     return true;
   },
-  draw: (sharp) => ({
-    canvas: draw(spread, sharp),
-    fraction: open.spots.length ? fractionRead(open.id, open.from) : 0.5,
-  }),
+  draw: (sharp) => ({ canvas: draw(spread, sharp), fraction: host.fraction() }),
+  fraction: () => (open.spots.length ? fractionRead(open.id, open.from) : 0.5),
   about(id) {
     const own = desk.own(id);
     const book = desk.book(id);
