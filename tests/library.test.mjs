@@ -758,6 +758,22 @@ test('exposure settles in one frame with reduced motion and at the same rate at 
   }
 });
 
+test('bent over a book on a table out of doors one sees nothing else, whatever the window; looking up, one does', async () => {
+  const [{ fills }, { Walker }, woods, summit] = await Promise.all(['room/fills', 'room/walk', 'woods/table', 'summit/table'].map(name => vite.ssrLoadModule(`/src/${name}.ts`)));
+  for (const [grounds, { BOARD, TOP }] of [[paths, woods], [waysUp, summit]]) {
+    for (const [w, h] of [[1280, 720], [1440, 900], [1024, 768], [3440, 1440], [844, 390], [390, 844], [820, 1180]]) {
+      const camera = new PerspectiveCamera(40, 1, 0.05, 400), walker = new Walker(camera, grounds);
+      walker.resize(w, h);
+      const seen = pitch => { walker.sitDown(pitch); return fills(camera, BOARD, TOP); };
+      assert.ok(seen(grounds.reading), `${w} × ${h}`);
+      for (const pitch of [grounds.ahead, -0.35, 0, 0.6]) assert.ok(!seen(pitch), `${w} × ${h}, ${pitch}`);
+      // Between the two there is one moment from which on more is to be seen.
+      const rising = Array.from({ length: 60 }, (_, i) => seen(grounds.reading + (i / 59) * (grounds.ahead - grounds.reading)));
+      assert.ok(!rising.slice(rising.indexOf(false)).includes(true));
+    }
+  }
+});
+
 test('the sun comes in through the windows, but never onto the desk', () => {
   const { HALL, PANES } = light;
   /** Is the sun seen from here? As in light.ts, but for bars, bookcases and chairs. */

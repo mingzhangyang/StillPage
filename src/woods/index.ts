@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
 import { pickable } from '../room/picks';
+import { fills } from '../room/fills';
 import { Exposure, picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { air, lit } from './air';
@@ -13,12 +14,13 @@ import { V } from './shapes';
 import { dome } from './sky';
 import { mason, stones } from './stones';
 import { paths } from './stroll';
-import { CUP, FLAME, LANTERN, lantern, POT, table, TOP, vapour } from './table';
+import { BOARD, CUP, FLAME, LANTERN, lantern, POT, table, TOP, vapour } from './table';
 import { woodwork } from './timber';
 import { forest } from './trees';
 import { veil } from './veil';
 import { verdure } from './verdure';
 import { water } from './water';
+import { file } from '../files';
 import { tr } from '../i18n';
 
 /* A cabin in the woods: read at a table in front of it over a cup of tea, or get up and walk among the trees. */
@@ -32,16 +34,15 @@ const BEFORE = new THREE.Vector2(...fromCabin(CASE.x - 0.12, CABIN.deep + CABIN.
 async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
   const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const small = Math.min(screen.width, screen.height) < 500;
-  const base = import.meta.env.BASE_URL;
-  const loader = new THREE.TextureLoader().setPath(`${base}room/`);
+  const loader = new THREE.TextureLoader();
   const load = async (name: string, colour: boolean) => {
-    const t = await loader.loadAsync(`${name}.webp`);
+    const t = await loader.loadAsync(file(`room/${name}.webp`));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = sharpest;
     if (colour) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const [pics, slab, slabNormal, slabRough] = await Promise.all([pictures(base, sharpest), load('desk', true), load('desk-normal', false), load('desk-rough', false)]);
+  const [pics, slab, slabNormal, slabRough] = await Promise.all([pictures(sharpest), load('desk', true), load('desk-normal', false), load('desk-rough', false)]);
 
   renderer.shadowMap.autoUpdate = false;
   const light = air(renderer), { now } = light;
@@ -58,13 +59,15 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   const smoke = { value: 0.4 };
   const stirring = life(light, land, pics.growth);
 
-  const world = new THREE.Scene();
-  world.add(
-    light.near, light.near.target, light.wide, light.wide.target,
+  /** All that lies beyond the table, and out of sight while the reader is bent over the book. */
+  const beyond = new THREE.Group();
+  beyond.add(
     earth(light, land, pics.ground, pics.groundRelief), crowns.group, plants.group, stones(light, pics, masons),
-    house.group, house.stonework, house.bridge, laid.group, hung.group, water(light, land), stirring.group,
+    house.group, house.stonework, house.bridge, hung.group, water(light, land),
     vapour(light, toWorld(CHIMNEY.x, CHIMNEY.top + 0.02, CHIMNEY.z), 2.8, 5.5, smoke, 40), dome(now),
   );
+  const world = new THREE.Scene();
+  world.add(light.near, light.near.target, light.wide, light.wide.target, beyond, laid.group, stirring.group);
 
   /* Books: on the table, and in the bookcase on the porch */
   const stock = library(sharpest, small, [...books, notebook]);
@@ -155,22 +158,23 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     },
     prepare() {
       crowns.portraits(renderer);
-      renderer.setRenderTarget(see.main);
-      const woods = renderer.compileAsync(world, camera);
-      renderer.setRenderTarget(null);
-      return woods;
+      return see.prepare();
     },
     before() {
       camera.getWorldDirection(ahead);
       ahead.y = 0;
       ahead.normalize();
-      crowns.arrange(camera, small ? 0.6 : 1);
-      plants.arrange(camera);
       const moved = light.follow(camera.position, ahead);
       if (anew || moved) crowns.shade(light.near, 15);
       if (renderer.shadowMap.needsUpdate) light.near.shadow.needsUpdate = true;
       if (light.near.shadow.needsUpdate || light.wide.shadow.needsUpdate) renderer.shadowMap.needsUpdate = true;
       anew = false;
+      // Shade is drawn anew with all that throws it, seen or not.
+      beyond.visible = renderer.shadowMap.needsUpdate || !fills(camera, BOARD, TOP);
+      if (beyond.visible) {
+        crowns.arrange(camera, small ? 0.6 : 1);
+        plants.arrange(camera);
+      }
       const night = THREE.MathUtils.smoothstep(light.hour.lamps, 0.75, 1) * THREE.MathUtils.smoothstep(light.hour.exposure, 1.3, 2.6);
       stirring.at(night, renderer.domElement.height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       see.take(light.hour.exposure * 1.55 * eye.gain, eye.close);

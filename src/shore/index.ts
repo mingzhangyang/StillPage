@@ -7,6 +7,8 @@ import { BASKET, BOOK, LANTERN, TABLE, TILT } from './camp';
 import { breaking, ground, waterline } from './coast';
 import { V } from './shapes';
 import { sands } from './stroll';
+import { warm, warmShade } from '../room/warm';
+import { file } from '../files';
 import { tr } from '../i18n';
 
 /* The beach: read on a lounger under a parasol, or get up and walk along the water. */
@@ -18,8 +20,7 @@ const inwards = rest.clone().invert();
 const BESIDE = new THREE.Vector2(1.6, -2.45);
 
 async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
-  const loader = new THREE.TextureLoader().setPath(`${import.meta.env.BASE_URL}room/`);
-  const [there, leather] = await Promise.all([bay(renderer, calm()), loader.loadAsync('leather-normal.webp')]);
+  const [there, leather] = await Promise.all([bay(renderer, calm()), new THREE.TextureLoader().loadAsync(file('room/leather-normal.webp'))]);
   leather.wrapS = leather.wrapT = THREE.RepeatWrapping;
   const { scene } = there;
   renderer.shadowMap.autoUpdate = false;
@@ -86,7 +87,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       moment = 0;
       there.set(hour, true);
     },
-    prepare: () => renderer.compileAsync(scene, camera),
+    prepare: () => Promise.all([warm(renderer, scene, camera, null), warmShade(renderer, scene, camera), there.warm()]),
     before(over) {
       // While reading, the pupils open a little.
       renderer.toneMappingExposure = there.exposure() * (over ? 1.06 : 1);

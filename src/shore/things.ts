@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { ground, outAt, reachOf, waterline } from './coast';
 import type { Matters } from './matter';
 import type { Footing } from './sand';
+import { file } from '../files';
 import { apart, chance, closed, mark, merge, plank, rod, skin, turned, V } from './shapes';
 
 /* What lies about on the beach: a rowing boat drawn up on the sand, driftwood, rocks, shells, a bottle; and small birds at the water's edge. */
@@ -30,11 +31,11 @@ const onSand = (x: number, z: number, turn: number, sink: number, heel = 0, scal
   return new THREE.Matrix4().compose(V(x, ground(x, z) - sink, z), q, V(scale, scale, scale));
 };
 
-export async function objects(base: string) {
+export async function objects() {
   const models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // Embedded images as plain images, not from blob: URLs, which a strict policy blocks.
   models.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'plain-images' }; });
-  return (await models.loadAsync(`${base}objects.glb`)).scene;
+  return (await models.loadAsync(file('shore/objects.glb'))).scene;
 }
 
 /* ---------- The rowing boat: planks lapped over each other on bent ribs ---------- */

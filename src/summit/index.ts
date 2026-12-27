@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { library, notebookSize, sizeOf, sizesOf } from '../room/books';
 import { pickable } from '../room/picks';
+import { fills } from '../room/fills';
 import { Exposure, picture } from '../room/picture';
 import type { Kit, Place, Stage } from '../room/place';
 import { V } from '../room/shapes';
@@ -15,8 +16,9 @@ import { pine } from './pine';
 import { yonder } from './range';
 import { heavens } from './sky';
 import { paths } from './stroll';
-import { LAMP, table, TOP } from './table';
+import { BOARD, LAMP, table, TOP } from './table';
 import { fleece, wool } from './wool';
+import { file } from '../files';
 import { tr } from '../i18n';
 
 /* A summit above a sea of clouds, with snow on the mountains beyond: read at a table of rock near the brink, or walk over to the pavilion and strike the bell. */
@@ -30,7 +32,6 @@ const BEFORE = new THREE.Vector2(...fromPavilion(CASE.x, CASE.z + 0.86)), TO_RIN
 async function build({ renderer, camera, books, own, notebook, print, calm }: Kit): Promise<Stage> {
   const sharpest = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const small = Math.min(screen.width, screen.height) < 500;
-  const base = import.meta.env.BASE_URL;
   const loader = new THREE.TextureLoader();
   const dress = (t: THREE.Texture, colour: boolean) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -39,13 +40,13 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
     return t;
   };
   const load = async (name: string, colour = false, flat = false) => {
-    const t = dress(await loader.loadAsync(`${base}${name}.webp`), colour);
+    const t = dress(await loader.loadAsync(file(`${name}.webp`)), colour);
     if (flat) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
     return t;
   };
   /** One of several pictures that lie below each other in a file. */
   const cut = async (name: string, colour: boolean, which: number, of: number) => {
-    const { image } = await loader.loadAsync(`${base}${name}.webp`) as THREE.Texture<HTMLImageElement>;
+    const { image } = await loader.loadAsync(file(`${name}.webp`)) as THREE.Texture<HTMLImageElement>;
     const canvas = document.createElement('canvas'), h = image.height / of;
     canvas.width = image.width;
     canvas.height = h;
@@ -63,8 +64,11 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   const flock = wool(renderer);
   const below = clouds(renderer, sky, { wool: flock, fleece: fleece(renderer), sea }, small);
   const mountain = summit(sky, stuff, small), roofed = pavilion(stuff), laid = table(stuff, now.clock), flying = birds(7);
+  /** All that lies beyond the table, and out of sight while the reader is bent over the book; but for the pavilion, whose lamp would be missed. */
+  const beyond = new THREE.Group();
+  beyond.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), flying.mesh);
   const world = new THREE.Scene();
-  world.add(yonder(sky, { slopes, hours, far }, flock), mountain.group, pine(stuff, mountain.needled), roofed.group, laid.group, flying.mesh);
+  world.add(beyond, roofed.group, laid.group);
 
   /* The one light in the sky, sun or moon. */
   const sun = new THREE.DirectionalLight('#fff', 1), REACH = 17;
@@ -111,7 +115,7 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
   });
 
   const see = picture(renderer, world, camera, below.veil);
-  let light = hourAt(12), hour = NaN, lamp = 0, clock = 40 + Math.random() * 900, updates = 0;
+  let light = hourAt(12), hour = NaN, lamp = 0, clock = 40 + Math.random() * 900, updates = 0, charted = false;
   const flicker = () => 1 + 0.045 * Math.sin(clock * 9.1) * Math.sin(clock * 3.7) + 0.03 * Math.sin(clock * 17.3);
   const burn = () => {
     // A flame is as bright by day as by night, but the eye makes less of it.
@@ -158,14 +162,14 @@ async function build({ renderer, camera, books, own, notebook, print, calm }: Ki
       burn();
     },
     settled() { world.environment = sky.around(); },
-    prepare() {
-      renderer.setRenderTarget(see.main);
-      const all = renderer.compileAsync(world, camera);
-      renderer.setRenderTarget(null);
-      return all;
-    },
+    prepare: () => Promise.all([see.prepare(), below.prepare()]),
     before() {
-      below.chart(camera);
+      const wide = !fills(camera, BOARD, TOP);
+      // The first time in any case, so that nothing is left to be done when the reader looks up.
+      if (wide || !charted) below.chart(camera);
+      charted = true;
+      // Shade is drawn anew with all that throws it, seen or not.
+      beyond.visible = wide || renderer.shadowMap.needsUpdate;
       dimmed.value = 1 / (light.exposure * eye.gain);
       see.take(light.exposure * eye.gain, eye.close);
     },

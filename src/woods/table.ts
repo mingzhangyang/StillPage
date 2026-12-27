@@ -12,6 +12,15 @@ import { DARK, Joiner } from './timber';
 
 /** Height of the table, where the open book lies in the middle. */
 export const TOP = 0.72;
+/** Both long sides of the slab follow the trunk it was sawn from. */
+const HALF = 0.8, ROUNDED = 0.016;
+const front = (x: number) => 0.335 + 0.03 * noise(x * 2.2 + 3, 1) + 0.012 * noise(x * 7, 4) - 0.05 * Math.max(0, Math.abs(x) - 0.6);
+const back = (x: number) => -0.515 + 0.04 * noise(x * 1.8 + 9, 2) + 0.012 * noise(x * 8, 7) + 0.06 * Math.max(0, Math.abs(x) - 0.62);
+/** The part of its top that is level and has straight sides, from above. */
+export const BOARD = (() => {
+  const across = Array.from({ length: 73 }, (_, i) => -0.72 + i * 0.02);
+  return new THREE.Box2(new THREE.Vector2(-0.72, Math.max(...across.map(back)) + ROUNDED), new THREE.Vector2(0.72, Math.min(...across.map(front)) - ROUNDED));
+})();
 /** The flame of the lantern; the cup and the pot, as they stand. */
 export const LANTERN = V(0.5, TOP, -0.33);
 export const FLAME = V(LANTERN.x, TOP + 0.115, LANTERN.z);
@@ -132,10 +141,7 @@ export function table(air: Air, wood: THREE.Material, pics: Pictures, maps: { sl
   const roll = dice(9);
 
   /* ---------- The slab ---------- */
-  // Both long sides follow the trunk it was sawn from.
-  const HALF = 0.8, THICK = 0.056;
-  const front = (x: number) => 0.335 + 0.03 * noise(x * 2.2 + 3, 1) + 0.012 * noise(x * 7, 4) - 0.05 * Math.max(0, Math.abs(x) - 0.6);
-  const back = (x: number) => -0.515 + 0.04 * noise(x * 1.8 + 9, 2) + 0.012 * noise(x * 8, 7) + 0.06 * Math.max(0, Math.abs(x) - 0.62);
+  const THICK = 0.056;
   const slab = new Mould({ tangent: 4 });
   const [nx, nz] = [64, 6];
   // Rounds over the edge: how far in, how far down, and the lean of its face.

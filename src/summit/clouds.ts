@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Veil } from '../room/picture';
-import { paint, sheet } from '../room/sheet';
+import { paint, sheet, warmSheets } from '../room/sheet';
 import { LOWLAND } from './range';
 import type { Heavens } from './sky';
 import { SKY } from './sky';
@@ -297,6 +297,8 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
   return {
     veil, maps: { lie, shade, view, wool: maps.wool },
     set(level: number, swell: number): void { own.level.value = level; own.swell.value = swell; round = -1e9; },
+    /** Get the shaders of the maps ready. */
+    prepare: (): Promise<unknown> => warmSheets(renderer, [heights, shades, sight, earth], view),
     /** Draw the maps for what the camera sees now. */
     chart(camera: THREE.PerspectiveCamera): void {
       const { clock } = now;
