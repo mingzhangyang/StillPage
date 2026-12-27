@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { card, type Cell, CELLS } from '../room/growth';
-import { AIR, type Air, plain } from './air';
+import { AIR, type Air, plain, WOOD_WIND } from './air';
 import { ON_MAP } from './ground';
 import { dice, ferns, mushrooms } from './land';
 import { Mould, V } from './shapes';
@@ -67,8 +67,9 @@ const flower = (roll: ReturnType<typeof dice>, cell: Cell, high: number, big: nu
 };
 
 const BLOW = /* glsl */`
-  float gust = 0.5 + 0.5 * sin(clock * 0.31 + foot.x * 0.09 + foot.z * 0.07);
-  vec2 sway = vec2(sin(clock * 1.7 + foot.x * 0.8 + foot.z * 0.5 + leaf.z), sin(clock * 1.3 + foot.z * 0.9 + leaf.z * 4.0)) * wind * (0.25 + 0.75 * gust);`;
+  vec2 rush = bendInWind(foot.xz, clock);
+  vec2 tremble = sin(clock * vec2(2.4, 1.8) + foot.xz * 1.6 + leaf.z * vec2(2.0, 4.0));
+  vec2 sway = (rush + tremble * (0.12 + 0.24 * length(rush))) * wind;`;
 const PLANT = (tint: string, spread: string) => /* glsl */`
   in vec3 vWorld, vUp, vLeaf; in vec2 vUv; in float vTone;
   layout(location = 0) out vec4 colour;
@@ -117,7 +118,7 @@ export function verdure(air: Air, land: THREE.Texture, growth: THREE.Texture, de
         in vec3 leaf; in vec4 at;
         out vec3 vWorld, vUp, vLeaf; out vec2 vUv; out float vTone;
         uniform float clock, wind; uniform vec2 centre; uniform sampler2D openSky;
-        ${ON_MAP}
+        ${ON_MAP}${WOOD_WIND}
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y) * 2.0 - 1.0; }
         void main() {
@@ -189,6 +190,7 @@ export function verdure(air: Air, land: THREE.Texture, growth: THREE.Texture, de
     vertexShader: /* glsl */`
       in vec3 leaf; in float tone;
       out vec3 vWorld, vUp, vLeaf; out vec2 vUv; out float vTone; uniform float clock, wind;
+      ${WOOD_WIND}
       void main() {
         vec4 w = instanceMatrix * vec4(position, 1.0);
         vec3 foot = instanceMatrix[3].xyz;
@@ -259,9 +261,12 @@ export function verdure(air: Air, land: THREE.Texture, growth: THREE.Texture, de
     uniforms, side: THREE.DoubleSide, alphaToCoverage: true, defines: { THROUGH: '0.6', SUNNY: '0.9' },
     vertexShader: /* glsl */`
       in vec3 leaf; out vec3 vWorld, vUp, vLeaf; out vec2 vUv; out float vTone; uniform float clock, wind;
+      ${WOOD_WIND}
       void main() {
         vec4 w = modelMatrix * vec4(position, 1.0);
-        w.xz += vec2(sin(clock * 1.9 + leaf.z * 6.0), cos(clock * 1.4 + leaf.z * 9.0)) * leaf.y * 0.006 * wind;
+        vec3 foot = w.xyz;
+        ${BLOW}
+        w.xz += sway * leaf.y * 0.007;
         vWorld = w.xyz; vUp = normalize(mat3(modelMatrix) * vec3(0.0, 0.7, 0.7)); vLeaf = leaf; vUv = uv; vTone = leaf.z;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,

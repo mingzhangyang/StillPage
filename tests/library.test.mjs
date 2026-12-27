@@ -849,8 +849,23 @@ test('the sand runs on without a step, and no wave reaches the lounger', () => {
     for (let z = waterline(x) - 40; z < 60; z += 0.05) assert.ok(Math.abs(ground(x, z) - ground(x, z + 0.05)) < 0.045, `a step at ${x}, ${z}`);
     assert.ok(ground(x, waterline(x) - 1) < 0 && ground(x, waterline(x) + 1) > 0);
   }
-  for (let clock = 0; clock < 700; clock += 0.31) for (const x of [-50, -7, 0, 12, 44]) assert.ok(reachOf(x, clock) < 5.8);
+  for (let clock = 0; clock < 700; clock += 0.31) for (const x of [-50, -7, 0, 12, 44]) assert.ok(reachOf(x, clock) < coast.MAX_WASH);
   assert.ok(outAt(0, -2) < -7);
+});
+
+test('the sound of a breaker precedes the same wave washing up the beach', () => {
+  const { breaking, breakLead, reachOf, REACH } = coast;
+  assert.ok(breakLead(0.4) < breakLead(1.25));
+  for (let x = -REACH; x <= REACH; x += 8) {
+    for (const { size, after } of breaking(x, 0, 300)) {
+      const arrival = after + breakLead(size);
+      const peak = arrival + 7.4 * 0.32;
+      const high = reachOf(x, peak);
+      assert.ok(Math.abs(high - (1.2 + 3.3 * size)) < 1e-8);
+      assert.ok(reachOf(x, peak - 0.5) < high);
+      assert.ok(reachOf(x, peak + 0.5) < high);
+    }
+  }
 });
 
 test('every wave is heard once, whichever way the time is cut', () => {
@@ -957,6 +972,22 @@ test('whoever walks on blindly through the woods is led round what stands there'
 });
 
 /* ---------- The summit ---------- */
+
+test('clouds keep travelling down the valley while small curls rise and fall without drifting away', async () => {
+  const { cloudDrift } = await vite.ssrLoadModule('/src/summit/clouds.ts');
+  const flow = new Vector4(), previous = new Vector4();
+  cloudDrift(0, previous);
+  assert.deepEqual(previous.toArray(), [0, 0, 0, 0]);
+  for (let i = 1; i <= 3600; i++) {
+    cloudDrift(i / 3, flow);
+    const speed = (flow.x - previous.x) * 3;
+    assert.ok(speed > 2 && speed < 4.5 && flow.y > previous.y);
+    assert.ok(Math.abs(flow.z) < 8 && Math.abs(flow.w) < 5);
+    previous.copy(flow);
+  }
+  cloudDrift(1200, flow);
+  assert.ok(previous.equals(flow));
+});
 
 test('on the summit the sun comes from behind on the left, and sets beside the mountains', () => {
   const { sunAt, moonAt, hourAt } = hoursUp;

@@ -1,13 +1,21 @@
+import { BREEZE } from '../room/wind';
+
 /*
  * The shape of the bay and the way its waves run, once for the shaders and once for everything
  * that is worked out here: where a foot stands, which print is washed away, what can be heard.
  * Metres and seconds. The sea at rest is y = 0. The reader lies near x = 0, z = 0 and looks
  * along -z, out to sea. `out` is the way out to sea from the waterline, negative on land.
  */
+export const SEA_BREEZE = `${BREEZE}
+const vec2 onshore = vec2(-0.6, 0.8);`;
+
 export const PERIOD = 7;
 /** How long the water of one wave stays on the sand, and which part of that it is still climbing. */
 const STAY = 7.4;
 const CLIMB = 0.32;
+/** The largest wave runs 1.2 + 3.3 × 1.30 metres up the beach. */
+export const MAX_WASH = 5.5;
+const TOPPLE = 6, FURTHER = 7, TRAVEL = 3;
 /** How far from the middle one can walk along the bay. */
 export const REACH = 58;
 
@@ -53,13 +61,19 @@ export function reachOf(x: number, clock: number): number {
   return far;
 }
 
+/** Seconds from the point where a crest folds to the waterline. Larger waves break farther out. */
+export function breakLead(height: number): number {
+  return TRAVEL * (sqrt(1 + TOPPLE + FURTHER * height) - 1);
+}
+
 /** The waves that break near `x` between two moments: how big, and how long after `from`. */
 export function breaking(x: number, from: number, to: number): { size: number; after: number }[] {
   const found: { size: number; after: number }[] = [];
   for (let k = Math.floor(from / PERIOD) - 2; k <= to / PERIOD + 3; k++) {
     // Heard from where it topples, some way out.
-    const at = k * PERIOD + late(k, x) - 5.4;
-    if (at >= from && at < to) found.push({ size: size(k, x), after: at - from });
+    const height = size(k, x);
+    const at = k * PERIOD + late(k, x) - breakLead(height);
+    if (at >= from && at < to) found.push({ size: height, after: at - from });
   }
   return found;
 }
@@ -79,8 +93,9 @@ float late(float k, float x) {
   return 1.1 * sin(x * 0.029 + 0.8) + 0.5 * sin(x * 0.071 + 2.1) + 0.9 * (a - 0.5) + 0.4 * sin(x * 0.05 + a * 6.28) + 0.16 * sin(x * 0.23 + b * 6.28);
 }
 float sizeOf(float k, float x) { return 0.55 + 0.55 * fract(k * 0.754878) + 0.2 * sin(x * 0.06 + fract(k * 0.618034) * 12.0); }
+float breakAt(float height) { return ${f(TOPPLE)} + ${f(FURTHER)} * height; }
 /** Seconds a crest takes from \`off\` to the waterline: ever slower as the water gets shallow. */
-float travel(float off) { return 3.0 * (sqrt(max(off, 0.0) + 1.0) - 1.0); }
+float travel(float off) { return ${f(TRAVEL)} * (sqrt(max(off, 0.0) + 1.0) - 1.0); }
 /** Where on the sand the water of a wave ends, \`age\` seconds after it reached the waterline. */
 float edgeOf(float k, float x, float age) {
   float p = age / STAY;

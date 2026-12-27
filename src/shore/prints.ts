@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground, outAt, reachOf } from './coast';
+import { ground, MAX_WASH, outAt, reachOf } from './coast';
 import { V } from './shapes';
 
 /* Footprints in the sand, that the next big wave takes away. */
@@ -82,7 +82,7 @@ export function prints(lightWay: THREE.IUniform<THREE.Vector3>) {
     wash(clock: number, dt: number): void {
       let changed = false;
       all.forEach((p, i) => {
-        if (p.left <= 0 || p.land > 5 || reachOf(p.x, clock) < p.land) return;
+        if (p.left <= 0 || p.land > MAX_WASH || reachOf(p.x, clock) < p.land) return;
         p.left = Math.max(0, p.left - dt * 1.6);
         kept.setX(i, p.left);
         changed = true;

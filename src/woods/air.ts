@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLSL3 } from 'three';
+import { BREEZE } from '../room/wind';
 import { MIDDLE, OPEN, openness } from './land';
 import { hourAt, wayTo } from './sky';
 
@@ -100,12 +101,24 @@ export function air(renderer: THREE.WebGLRenderer) {
 }
 export type Air = ReturnType<typeof air>;
 
+// A front enters through the clearing. The trees, undergrowth and patches
+// of sun all sample the same wind, at different heights and with different lags.
+export const WOOD_WIND = /* glsl */`${BREEZE}
+const vec2 downwind = vec2(-0.8, 0.6);
+vec2 bendInWind(vec2 root, float t) {
+  float gust = gustAt(root, downwind, t);
+  float beat = t * 1.04 + dot(root, vec2(0.13, 0.17));
+  return gust * (downwind * (0.65 + 0.50 * sin(beat)) + vec2(0.6, 0.8) * 0.35 * sin(beat * 1.37));
+}
+`;
+
 /** The names of `now`, for a shader. */
 export const AIR = /* glsl */`
 #ifndef HERE
 #define HERE gl_FragCoord.xy
 #endif
 uniform float clock, haze, mist, wind;
+${WOOD_WIND}
 uniform vec3 sunWay, sunLight, skyLight, rimLight;
 uniform highp sampler2DShadow nearShade, wideShade;
 uniform mat4 nearAt, wideAt;
@@ -124,7 +137,9 @@ float sunAt(vec3 p, vec3 n) {
   float turn = dither(HERE) * 6.2831853;
   vec2 a = vec2(cos(turn), sin(turn)), b = vec2(-a.y, a.x);
   // The leaves up there are never quite still.
-  vec2 stir = vec2(sin(clock * 0.9 + p.x * 0.7), sin(clock * 1.13 + p.z * 0.8)) * 0.00045 * wind;
+  // Project a small share of the canopy bend into the cached shadow map.
+  vec2 sway = bendInWind(p.xz + sunWay.xz * 8.0, clock - 0.3);
+  vec2 stir = (nearAt * vec4(sway.x, 0.0, sway.y, 0.0)).xy * (-0.022 * wind);
   vec3 q = inMap(nearAt, p + n * (0.012 + 0.03 * lean)).xyz;
   float k = inside(q.xy, 0.06) * step(q.z, 1.0);
   float s = 0.0;

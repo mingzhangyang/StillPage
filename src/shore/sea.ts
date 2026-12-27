@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COAST } from './coast';
+import { COAST, MAX_WASH, SEA_BREEZE } from './coast';
 import { ROUND, SKY } from './sky';
 
 /*
@@ -74,7 +74,7 @@ function ripples(renderer: THREE.WebGLRenderer) {
 /** A net whose lines lie close where the waves break and wide apart towards the horizon. */
 function net(): THREE.BufferGeometry {
   const rows: number[] = [];
-  for (let out = -5.4; out < 18; out += 0.17) rows.push(out);
+  for (let out = -MAX_WASH - 0.17; out < 18; out += 0.17) rows.push(out);
   for (let step = 0.18; rows.at(-1)! < 5200; step *= 1.09) rows.push(rows.at(-1)! + step);
   const half: number[] = [];
   for (let x = 0.18; x < 20; x += 0.36) half.push(x);
@@ -96,21 +96,24 @@ function net(): THREE.BufferGeometry {
 const SWELL = `
 uniform float clock;
 ${COAST}
-const float TOPPLE = 6.0, FURTHER = 7.0;
 /** Height of the water above the sea at rest, and how far the crest leans towards the shore. */
 vec2 swell(float x, float off) {
   float first = floor((clock + travel(off)) / PERIOD + 0.5);
   vec2 sum = vec2(0.0);
   for (float i = -1.0; i < 2.0; i++) {
-    float k = first + i, z = sizeOf(k, x), topple = TOPPLE + FURTHER * z;
+    float k = first + i, z = sizeOf(k, x), topple = breakAt(z);
     float age = clock + travel(off) - k * PERIOD - late(k, x);
     float tall = z * 0.64 * (off > topple ? pow(topple / off, 0.42) : mix(0.16, 1.0, max(off, 0.0) / topple));
     float front = mix(0.3, 1.25, smoothstep(topple - 2.0, topple + 16.0, off));
     float w = age < 0.0 ? age / front : age / 1.5;
     float c = 1.0 / cosh(clamp(w * 1.25, -8.0, 8.0));
     float shape = c * c;
-    sum += vec2(tall * (shape - 0.2 * exp(-(age + 1.5) * (age + 1.5))),
-      1.15 * z * smoothstep(topple + 3.0, topple - 0.8, off) * smoothstep(topple - 6.0, topple - 1.8, off) * shape * shape);
+    // As the lip spills forward, the crest loses height and the shoulder broadens.
+    float spill = (1.0 - smoothstep(topple - 0.8, topple + 3.0, off)) * smoothstep(topple - 6.0, topple - 1.8, off);
+    float lip = shape * shape * spill;
+    float shoulder = smoothstep(-0.1, 0.55, age) * shape;
+    sum += vec2(tall * (shape - 0.16 * lip + 0.22 * spill * shoulder - 0.2 * exp(-(age + 1.5) * (age + 1.5))),
+      z * (1.15 * lip + 0.34 * spill * shoulder));
   }
   return sum;
 }
@@ -160,7 +163,7 @@ export function sea(renderer: THREE.WebGLRenderer, now: Shared, foam: THREE.Text
       uniform sampler2D ripples; uniform sampler2D foam;
       uniform vec3 lightWay; uniform vec3 light; uniform vec3 skyLight; uniform float night;
       varying vec2 q; varying vec3 p; varying vec3 n;
-      ${SWELL} ${SKY} ${ROUND}
+      ${SWELL} ${SKY} ${ROUND} ${SEA_BREEZE}
       float blot(vec2 v) { return sin(v.x * 1.7 + 1.3 * sin(v.y * 1.1)) * sin(v.y * 1.3 + 1.7 * sin(v.x * 0.7 + 2.0)); }
       void main() {
         float off = q.y, x = q.x;
@@ -169,7 +172,8 @@ export function sea(renderer: THREE.WebGLRenderer, now: Shared, foam: THREE.Text
         vec3 to = cameraPosition - p; float far = length(to); vec3 v = to / far;
 
         /* How the surface lies */
-        float gust = 0.72 + 0.34 * blot(p.xz * vec2(0.012, 0.03)) + 0.16 * blot(p.xz * vec2(0.05, 0.11) + 3.0);
+        // The same wind front moves inland through the palms and dune grass.
+        float gust = 0.52 + 0.47 * gustAt(p.xz, onshore, clock) + 0.30 * blot(p.xz * vec2(0.012, 0.03));
         float rough = gust * mix(0.3, 1.0, smoothstep(0.05, 1.6, deep));
         const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
         vec4 r = texture2D(ripples, p.xz / ${TILE.toFixed(1)});
@@ -204,41 +208,50 @@ export function sea(renderer: THREE.WebGLRenderer, now: Shared, foam: THREE.Text
         vec3 body = mix(vec3(0.004, 0.078, 0.086), vec3(0.003, 0.030, 0.072), smoothstep(6.0, 26.0, way)) * (1.0 - exp(-way * 0.5));
         vec3 below = onIt * 0.3183 * (bottom * kept + body);
         // A crest with the sun behind it glows.
-        float thin = smoothstep(0.1, 0.55, p.y) * smoothstep(60.0, 20.0, off);
+        float thin = smoothstep(0.1, 0.55, p.y) * (1.0 - smoothstep(20.0, 60.0, off));
         below += (light * pow(max(dot(-v, normalize(lightWay * vec3(1.0, 0.35, 1.0))), 0.0), 3.0) * 0.35 + skyLight * 0.12) * vec3(0.012, 0.16, 0.135) * thin * (0.4 + facing);
 
         /* Foam */
         float first = floor((clock + travel(off)) / PERIOD + 0.5), much = 0.0, fresh = 0.0;
-        vec2 shift = vec2(0.0);
+        float runUp = 0.0;
         for (float i = -1.0; i < 2.0; i++) {
-          float k = first + i, z = sizeOf(k, x), topple = TOPPLE + FURTHER * z;
+          float k = first + i, z = sizeOf(k, x), topple = breakAt(z);
           float age = clock + travel(off) - k * PERIOD - late(k, x);
           float ragged = texture2D(foam, vec2(x * 0.045 + k * 0.37, off * 0.02)).r;
-          float broke = smoothstep(topple + 0.6, topple - 1.6, off + 1.8 * (ragged - 0.5));
-          float roll = exp(-pow((age - 0.12) / (age < 0.12 ? 0.22 : 0.55), 2.0));
-          float trail = step(0.0, age) * exp(-age / 3.6) * 0.78;
-          float here = broke * max(roll, trail);
-          if (here > much) { much = here; shift = vec2(k * 0.37, k * 0.61 - age * 0.05); }
+          float broke = 1.0 - smoothstep(topple - 1.6, topple + 0.6, off + 1.8 * (ragged - 0.5));
+          float phase = (age - 0.12) / (age < 0.12 ? 0.22 : 0.55);
+          float roll = exp(-phase * phase);
+          float trail = smoothstep(-0.08, 0.25, age) * exp(-max(age, 0.0) / 3.6) * 0.78;
+          // Fade the oldest wake before it leaves the three-crest window.
+          much = max(much, broke * max(roll, trail * (1.0 - smoothstep(5.5, 7.8, age))));
           fresh = max(fresh, broke * roll);
         }
         float rim = 0.0;
         if (off < 4.0) {
           float last = floor(clock / PERIOD + 0.4);
           for (float i = -2.0; i < 1.0; i++) {
-            float k = last + i, age = clock - k * PERIOD - late(k, x), behind = edgeOf(k, x, age) + off;
+            float k = last + i, age = clock - k * PERIOD - late(k, x);
+            float reach = edgeOf(k, x, age);
+            runUp = max(runUp, reach);
+            float behind = reach + off;
             behind += 0.12 * sin(x * 2.3 + k) + 0.07 * sin(x * 5.9 + k * 2.0);
             if (behind <= 0.0 || age <= 0.0) continue;
             float went = age / STAY;
             float edge = exp(-behind / mix(0.35, 0.1, went)) * mix(1.0, 0.55, went);
             float lace = 0.72 * exp(-behind / 3.4) * (1.0 - 0.6 * went) + 0.34 * (1.0 - went) * smoothstep(-5.0, 1.0, off);
-            float here = max(edge, lace);
-            if (here > much) { much = here; shift = vec2(k * 0.37, k * 0.61 - (went < CLIMB ? went * 0.8 : 0.26 + (went - CLIMB) * 0.25)); }
-            rim = max(rim, edge);
+            float wash = smoothstep(0.0, 0.16, age) * (1.0 - smoothstep(0.88, 1.0, went)) * (1.0 - smoothstep(1.0, 4.0, off));
+            much = max(much, max(edge, lace) * wash);
+            rim = max(rim, edge * wash);
           }
         }
         // Out at sea a few white horses.
         much = max(much, smoothstep(0.9, 1.25, gust) * smoothstep(0.16, 0.34, r.w * 2.0) * smoothstep(40.0, 90.0, off) * 0.16);
-        vec2 on = vec2(x, off) * 0.27 + shift;
+        // One continuous foam field, even where two waves overlap. Follow the
+        // advancing edge, reverse on the ebb, and stretch the lace at the waterline.
+        float shallow = 1.0 - smoothstep(-1.4, 4.0, off);
+        vec2 on = vec2(x, off + runUp * shallow * 0.58) * 0.27;
+        on += vec2(0.018, 0.048) * clock;
+        on.x += 0.08 * sin(x * 1.3 + off * 0.8 + clock * 0.55) * shallow;
         float lace = texture2D(foam, on).r * 0.72 + texture2D(foam, on * 2.7 + 0.2).r * 0.28;
         float white = smoothstep(1.0 - much, 1.18 - much * 0.95, lace) * smoothstep(0.0, 0.1, much);
         // Old foam thins out as well as it tears.

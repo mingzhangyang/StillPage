@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BREEZE } from '../room/wind';
 import type { Heavens } from './sky';
 
 /* What things on the summit are made of: standard materials, with rock and turf laid on from three sides, and leaves that let light through. */
@@ -103,10 +104,17 @@ export function matters({ now, cloud }: Heavens, pics: Pictures) {
       #ifdef USE_INSTANCING
         root = instanceMatrix * root;
       #endif
-      float gust = 0.55 + 0.45 * sin(clock * 0.43 + root.x * 0.21 + root.z * 0.17), beat = clock * (1.7 + leaf.z) + leaf.z * 40.0 + root.x * 0.9;
-      transformed += vec3(sin(beat), 0.4 * sin(beat * 1.3 + 1.0), cos(beat * 0.83)) * leaf.y * gust * ${(0.011 * stir).toFixed(4)}; }`;
+      vec2 way = vec2(-0.95, -0.31);
+      float gust = gustAt((modelMatrix * root).xz, way, clock);
+      float beat = clock * (1.7 + leaf.z) + leaf.z * 40.0 + root.x * 0.9;
+      vec3 push = vec3(way.x, 0.0, way.y) * mat3(modelMatrix);
+      #ifdef USE_INSTANCING
+        push *= mat3(instanceMatrix);
+      #endif
+      vec3 flutter = vec3(sin(beat), 0.4 * sin(beat * 1.3 + 1.0), cos(beat * 0.83));
+      transformed += (normalize(push) + 0.68 * flutter) * leaf.y * gust * ${(0.011 * stir).toFixed(4)}; }`;
     const material = change(new THREE.MeshStandardMaterial({ map: pics.growth, side: THREE.DoubleSide, roughness: 0.75, alphaToCoverage: true }), {
-      name, uniforms, vertex: { ...WORLDLY, common: `${WORLDLY.common} attribute vec3 leaf; varying vec3 vLeaf; uniform float clock;`, begin_vertex: `vLeaf = leaf; ${sway}` },
+      name, uniforms, vertex: { ...WORLDLY, common: `${WORLDLY.common} attribute vec3 leaf; varying vec3 vLeaf; uniform float clock; ${BREEZE}`, begin_vertex: `vLeaf = leaf; ${sway}` },
       fragment: {
         common: 'varying vec3 vWorld; varying vec3 vFacing; varying vec3 vLeaf;',
         map_fragment: `vec4 cut = texture2D(map, vMapUv);
