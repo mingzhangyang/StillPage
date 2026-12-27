@@ -204,7 +204,7 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         vec2 at = vec2(aside / (2.0 * wedge.y) + 0.5, outwards(r));
         vec4 c = textureLod(view, at, 0.0);
         clear = y - textureLod(soil, at, 0.0).r;
-        above = y - c.r; loose = 4.0 + r * 0.0012; near0 = 1.0 - smoothstep(1400.0, 4600.0, t);
+        above = y - c.r; loose = 12.0 + r * 0.003; near0 = 1.0 - smoothstep(1400.0, 4600.0, t);
         if (above > loose + 14.0 * near0) return vec4(0.0);
         float relief = 0.0, torn = 0.0;
         if (near0 > 0.0) {
@@ -220,11 +220,12 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
           torn = ((big - 0.5) * 1.5 + (small - 0.5) * 0.9) * near0;
           above -= ((big - 0.45) * 24.0 + (small - 0.45) * 14.0) * near0;
         }
-        // They are not bottomless, and where they do not close there is little to them.
-        float full = smoothstep(0.12, 0.85, c.a + torn * (1.0 - c.a) * smoothstep(0.02, 0.4, c.a)), base = -(6.0 + 95.0 * full * full);
-        float dense = (1.0 - smoothstep(-loose, loose, above)) * smoothstep(base - 16.0, base + 10.0, above) * full * full * full, edge = 1.0 - smoothstep(-loose, loose * 0.6, -above);
+        // They are not bottomless, and where they do not close there is little to them: a veil, with the valley behind it.
+        float full = smoothstep(0.12, 0.97, c.a + torn * (1.0 - c.a) * smoothstep(0.02, 0.4, c.a)), base = -(6.0 + 95.0 * full * full);
+        // They thicken slowly from the top down, more in the knots than in the hollows.
+        float dense = (1.0 - smoothstep(-loose - 60.0, loose, above)) * smoothstep(base - 16.0, base + 10.0, above) * full * full * clamp(1.0 + torn * 2.6, 0.15, 1.8), edge = 1.0 - smoothstep(-loose, loose * 0.6, -above);
         vec3 l = sunLight * (c.g * (forward * 1.55 + glory) + rim * edge * (0.25 + c.g)) * clamp(1.0 + relief * 1.5, 0.35, 1.7) + skyLight * c.b * 0.92 * clamp(1.0 + relief * 0.5, 0.6, 1.3);
-        return vec4((l + vec3(1.0, 0.5, 0.17) * glowAt(r) * lamps * 0.16 * (1.25 - c.b)) * 0.29, dense);
+        return vec4((l + vec3(1.0, 0.5, 0.17) * glowAt(r) * lamps * 0.16 * (1.25 - c.b)) * 0.267, dense);
       }
       /** Woods on the slopes far below, the deeper the bluer with haze, and by night the lights of a village. */
       vec3 valley(vec3 p, float r) {
@@ -233,7 +234,10 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         vec3 l = wood * (sunLight * c.g + skyLight * c.b * 0.9) * 0.3183;
         l = lowland(l, c.r, r);
         vec2 house = floor(p.xz / 26.0); float lit = fract(sin(dot(house, vec2(12.9898, 78.233))) * 43758.5453);
-        return l + vec3(1.0, 0.55, 0.2) * glowAt(r) * lamps * (step(0.9, lit) * 0.05 + 0.004);
+        // A small lamp somewhere on its plot; from far off, only that the plot is lit.
+        vec2 off = fract(p.xz / 26.0) - 0.5 - 0.5 * (fract(lit * vec2(971.0, 577.0)) - 0.5);
+        float lamp = mix(4.5 * exp(-dot(off, off) * 60.0), 0.6, smoothstep(2200.0, 6000.0, r));
+        return l + vec3(1.0, 0.55, 0.2) * glowAt(r) * lamps * (step(0.9, lit) * 0.05 * lamp + 0.004);
       }
       vec4 veil(vec3 d, float end, float g) {
         // No cloud is higher than this, and no ridge.
@@ -253,26 +257,32 @@ export function clouds(renderer: THREE.WebGLRenderer, sky: Heavens, maps: { wool
         if (back < 0.2) { vec3 ring = (back - vec3(0.079, 0.0685, 0.058)) / vec3(0.0115, 0.0105, 0.0105), second = (back - vec3(0.142, 0.124, 0.106)) / 0.015; glory = (exp(-ring * ring) * 1.1 + exp(-second * second) * 0.3 + 0.75 * exp(-back * back * 1100.0)) * (1.0 - night); }
         azimuth = atan(d.x, -d.z); aside = azimuth - wedge.x; aside -= 6.2831853 * floor((aside + 3.14159265) / 6.2831853);
         vec3 sum = vec3(0.0); float left = 1.0, at = 0.0, above, loose, near0, clear, was = 0.0, before = t;
-        t += max(t * 0.008, 4.0) * g;
+        // What a metre of cloud keeps back. Thin enough to see into; when the sun is low they need more body to stand out from the haze.
+        float body = mix(0.0135, 0.0085, smoothstep(0.08, 0.5, lightWay.y));
+        vec4 c = vec4(0.0);
+        t += max(t * 0.0133, 8.0) * g;
         for (int i = 0; i < ${STEPS}; i++) {
           if (t > stop || left < 0.015) break;
-          vec4 c = cloudAt(d, t, flat0, above, loose, near0, clear);
+          c = cloudAt(d, t, flat0, above, loose, near0, clear);
           if (clear <= 0.0) { stop = mix(before, t, was / max(was - clear, 1e-3)); sees = true; break; }
           before = t; was = clear;
-          float stride;
+          // Far away one looks along the clouds rather than into them, and longer strides will do.
+          float stride, longer = smoothstep(700.0, 2600.0, t);
           if (c.a > 0.0) {
-            stride = max(t * 0.0045, 2.6);
-            float much = left * (1.0 - exp(-c.a * stride * 0.13));
+            stride = max(t * mix(0.0133, 0.026, longer), 8.0) * mix(1.8, 1.0, min(c.a * 2.5, 1.0));
+            float much = left * (1.0 - exp(-c.a * stride * body));
             sum += c.rgb * much; at += t * much; left -= much;
-          } else stride = above > 0.0 ? max(t * 0.009, min((above - loose) * (near0 > 0.0 ? 0.6 : 0.85), clear * 1.3)) : max(t * 0.009, clear * 0.8);
+          } else stride = above > 0.0 ? max(t * mix(0.016, 0.03, longer), min((above - loose) * mix(1.3, 2.4, longer), clear * 1.3)) : max(t * mix(0.009, 0.02, longer), clear * 0.8);
           t += stride;
         }
-        // Whatever lies in the clouds does not show; and through a gap one sees the land.
+        // Still in a cloud after the last step: it goes on for a while.
+        if (t < stop && c.a > 0.0) { float much = left * (1.0 - exp(-c.a * t * 0.2 * body)); sum += c.rgb * much; at += t * much; left -= much; }
+        // Whatever lies in the clouds far away does not show, and near by it does dimly; and through a gap one sees the land.
         if (left > 0.015) {
-          if (sees) { stop = min(stop, max(t, before)); sum += valley(eyeAt + d * stop, stop * flat0) * left; at += stop * left; left = 0.0; }
+          if (sees) { sum += valley(eyeAt + d * stop, stop * flat0) * left; at += stop * left; left = 0.0; }
           else if (t >= stop) {
-            vec4 c = cloudAt(d, stop, flat0, above, loose, near0, clear);
-            float much = left * min(c.a * 1.6, 1.0);
+            c = cloudAt(d, stop, flat0, above, loose, near0, clear);
+            float much = left * min(c.a * mix(0.3, 1.6, smoothstep(2000.0, 12000.0, stop)), 1.0);
             sum += c.rgb * much; at += stop * much; left -= much;
           }
         }

@@ -28,7 +28,7 @@
 >
 > 林中的地形只在 `src/woods/land.ts` 里算一次，开场时由 `ground.ts` 的 `survey` 写成一张图（高度、离路和离水的距离），着色器都查这张图。画面先画进自己的 HDR 目标，再由 `room/picture.ts` 合成一张全屏图交给外壳（山顶也是这样），所以 `Stage.scene` 只是那张图；远树的图样在开场时现画，不在 `public/` 里。东西自己能做的事（喝茶、倒茶）写在 `Thing.use` 里，外壳只负责点中它、放出声音；如果它还有 `stand`（该站在哪里），外壳会先走过去，山顶的钟就是这样。
 >
-> 山顶的远山是预先算好的：`scripts/summit/range.py` 从真实地形求出每个方向上看到的坡向、距离、雪线，以及一天里何时见到太阳，着色器按时段上色。太阳走的路在 `src/summit/hours.ts` 和 `scripts/summit/range.cpp` 各有一份，修改时要同步并重算。云海先画成以读者为中心、越远越粗的几张图（云顶高度、受光、谷底地形），再沿视线逐步走进云里。云的疏密在 `clouds.ts` 的 `topAt` 里：`cover` 的两个阈值越高，空隙越多。
+> 山顶的远山是预先算好的：`scripts/summit/range.py` 从真实地形求出每个方向上看到的坡向、距离、雪线，以及一天里何时见到太阳，着色器按时段上色。太阳走的路在 `src/summit/hours.ts` 和 `scripts/summit/range.cpp` 各有一份，修改时要同步并重算。云海先画成以读者为中心、越远越粗的几张图（云顶高度、受光、谷底地形），再沿视线逐步走进云里。云的疏密在 `clouds.ts` 的 `topAt` 里：`cover` 的两个阈值越高，空隙越多。云有多透，看 `veil` 里的 `body`：越小越薄，越能看见云后的山谷。
 >
 > 书的全文在 `public/books/`，行的格式见 [`scripts/books/README.md`](../scripts/books/README.md)。`tests/library.test.mjs` 覆盖除 `panel.ts`、`mood.ts`、`sound.ts`、`room/`、`shore/`、`woods/` 与 `summit/` 以外的部分；`room/` 中只测各时段的光（`room/sky.ts`）和太阳照到哪里，`shore/` 中测海岸、浪、日月位置和行走，`woods/` 中测日月、树的位置和行走，`summit/` 中测日月、时段的连续、行走，以及不会走出崖沿。大厅的尺寸在 `src/room/light.ts` 与 `scripts/light/bake.cpp` 各有一份，修改时要同步并重新计算光照。
 >
