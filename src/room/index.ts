@@ -143,7 +143,8 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   })();
   const sheet = () => sheetOf(stage?.picks.opened?.size ?? size, stage?.picks.tilt ?? tiltOf(size, host.fraction()));
   const unit = (on = sheet()) => (innerHeight / walker.readingHeight) * (on.width / host.spread.width);
-  const sharpness = () => THREE.MathUtils.clamp(unit() * Math.min(devicePixelRatio, 2) * 1.25, 1, 2);
+  /** Two dots of the picture to each dot of the screen, or as near to it as memory allows. */
+  const sharpness = () => THREE.MathUtils.clamp(unit() * Math.min(devicePixelRatio, 2) * 2, 1, 2);
   const layText = () => {
     // Only words that lie still under the eyes can be selected; screen readers always find them.
     const there = !stage || (walker.overBook && stage.picks.flat);
@@ -164,16 +165,15 @@ export async function enterRoom(host: Host, place: Place): Promise<Room> {
   const render = (still: boolean) => {
     if (!stage) return;
     const over = walker.overBook;
-    // A page at rest is worth every pixel of the screen.
-    const fine = Math.min(devicePixelRatio, 2) * (stage.live ? Math.max(SHARPNESS[level], 0.8) : 1);
-    const ratio = still && over ? fine : Math.min(devicePixelRatio, 1.5) * SHARPNESS[level];
+    // A page at rest is worth every pixel of the screen, however slow the machine: letters do not bear to be enlarged.
+    const ratio = still && over ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.5) * SHARPNESS[level];
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     stage.before(over, walker.neck);
     renderer.render(stage.scene, camera);
   };
   const draw = (now: number) => {
-    // Waves do not need every frame the screen can show; over a page, on a slow machine, even fewer.
-    const pace = level > 1 && walker.overBook ? 62 : 30;
+    // Waves do not need every frame the screen can show; over a page, on a slow machine, even fewer, as each is drawn in full.
+    const pace = level && walker.overBook ? 62 : 30;
     if (idle && last && now - last < pace) { frame = requestAnimationFrame(draw); return; }
     const dt = last ? Math.min((now - last) / 1000, 0.1) : 1 / 60;
     let moving = walker.step(dt, calm.matches);
