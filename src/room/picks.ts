@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bindings, BOARD, bookShape, dressBooks, fit, HAN, type Layout, LATIN, type library, type Volume } from './books';
 import { bookContact } from './contact';
 import { INK_GAP, openBook, PAPER_Y } from './furniture';
+import { inked } from './ink';
 import { looseLeaf } from './leaf';
 import type { Sheet } from './text';
 
@@ -232,7 +233,7 @@ export function pickable({ frame, surface, support = 'desk', table, marked = fal
     seen.add(m);
   }
   /** What is printed: on the left-hand and the right-hand page, and on the leaf between them, whose sides are a right-hand page and the left-hand one after it. */
-  const print4 = [THREE.FrontSide, THREE.FrontSide, THREE.FrontSide, THREE.BackSide].map((side) => lit(new THREE.MeshStandardMaterial({ name: 'type', transparent: true, roughness: 0.95, side, map: new THREE.Texture() })));
+  const print4 = [THREE.FrontSide, THREE.FrontSide, THREE.FrontSide, THREE.BackSide].map((side) => inked(lit(new THREE.MeshStandardMaterial({ name: 'type', transparent: true, roughness: 0.95, side, map: new THREE.Texture() }))));
   const inkFaces = [left, right].map((half, i) => {
     const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(i - 0.5, 0, 0);
     const uv = g.attributes.uv;

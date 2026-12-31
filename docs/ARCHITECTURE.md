@@ -18,7 +18,7 @@
 > | `ambience.ts` | 所在的地方，时段、灯和各处声音的偏好，及其本地存储 | 无 |
 > | `mood.ts` | “光线与声音”面板 | ambience, i18n |
 > | `sound.ts` | 循环声、翻书声、逐个海浪与鸟鸣的加载、播放和停止 | ambience（仅类型） |
-> | `room/` | `index.ts` 是各处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆，`leaf.ts` 是正在翻的那张纸。不知道书的内容，只通过 `Host` 接口向外要。另有几处地方共用的工具：`shapes`（逐点成形）、`joiner`（木作）、`turnery`（车削和弯管）、`stone`、`growth`（枝叶贴图的位置）、`chance`（可重复的随机与噪声）、`ways`（寻路）、`atmosphere`（大气散射）、`sheet`（逐点计算的图）、`picture`（HDR 成像：雾、光晕、色调、边缘平滑）、`warm`（开场时在后台备好着色器）、`fills`（视野里是不是只有桌面） | files、i18n；three |
+> | `room/` | `index.ts` 是各处共用的外壳：镜头、行走、取书、正文投影、灯光过渡；`hall.ts` 是图书馆，`leaf.ts` 是正在翻的那张纸，`ink.ts` 是印在纸上的字。不知道书的内容，只通过 `Host` 接口向外要。另有几处地方共用的工具：`shapes`（逐点成形）、`joiner`（木作）、`turnery`（车削和弯管）、`stone`、`growth`（枝叶贴图的位置）、`chance`（可重复的随机与噪声）、`ways`（寻路）、`atmosphere`（大气散射）、`sheet`（逐点计算的图）、`picture`（HDR 成像：雾、光晕、色调、边缘平滑）、`warm`（开场时在后台备好着色器）、`fills`（视野里是不是只有桌面） | files、i18n；three |
 > | `shore/` | 沙滩。`index.ts` 与 `room/hall.ts` 一样实现 `room/place.ts` 的 `Place`：外壳要什么，它就给什么 | files、i18n、room；three |
 > | `woods/` | 林中小屋，同样实现 `Place`。`land.ts` 决定每样东西在哪里，不依赖 three；其余各管一样：`trees`、`verdure`、`stones`、`timber`、`cabin`、`water`、`table`、`life`，`air.ts` 是它们共用的光，`veil.ts` 是交给 `room/picture.ts` 的雾 | files、i18n、room；three |
 > | `summit/` | 山顶云海，同样实现 `Place`。`land.ts` 决定地形、每样东西的位置和哪里能站人，不依赖 three；`hours`、`sky` 管日月与天光，`range` 是远山，`clouds` 是云海和云下的山谷（`wool` 为它备好噪声），`matter` 是材质，`ground`、`pine`、`bell`（钟和风铃）、`tent`、`table`、`life` 各管一样 | files、i18n、room；three |
@@ -32,6 +32,8 @@
 > 山顶的远山是预先算好的：`scripts/summit/range.py` 从真实地形求出每个方向上看到的坡向、距离、雪线，以及一天里何时见到太阳，着色器按时段上色。太阳走的路在 `src/summit/hours.ts` 和 `scripts/summit/range.cpp` 各有一份，修改时要同步并重算。云海先画成以读者为中心、越远越粗的几张图（云顶高度、受光、谷底地形），再沿视线逐步走进云里。云的疏密在 `clouds.ts` 的 `topAt` 里：`cover` 的两个阈值越高，空隙越多。云有多透，看 `veil` 里的 `body`：越小越薄，越能看见云后的山谷。
 >
 > 林中和山顶，低头看书时视野完全落在桌面内，桌子以外的东西就不画，山顶也不更新云图；每一帧都用 `room/fills.ts` 重新判断，头一抬就全部画出。桌面能遮住多大一块，由两处 `table.ts` 里的 `BOARD` 给出，改桌子的形状时它会跟着变。新加的东西如果会出现在眼睛和桌面之间，不要放进 `index.ts` 的 `beyond`。场景里每多一盏灯，所有材质的每个像素都要多算一次，所以山顶帐篷里的灯不是真正的光源，只在帐篷自己的材质里计算（`matter.ts` 的 `underCanvas`）。
+>
+> 书页上的字不能走普通贴图的采样：mipmap 加线性插值会把小字的笔画抹到两个像素宽。`room/ink.ts` 对屏幕上每个点所盖住的那一小块取平均，和浏览器画字的方式一样；`room/index.ts` 的 `sharpness` 让贴图的点数约为屏幕的两倍。低头看书而画面静止时，总是按屏幕的原生分辨率画（最多两倍），机器再慢也不降，只是画得少一些；降分辨率只用在走动、翻页和抬头的时候。
 >
 > 着色器在幕布拉开之前由 `Stage.prepare` 一起备好。three.js 的 `compileAsync` 不包括阴影用的材质，也不知道后期处理和预先画好的图，这些要另外交给 `room/warm.ts`；漏掉的会在第一次用到时才编译，画面会顿一下。
 >
