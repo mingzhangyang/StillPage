@@ -29,8 +29,10 @@ function extensionPackage(): Plugin {
 
 /**
  * Adds the headers Cloudflare sends with the website. The page may do there what it may do in the
- * extension, and no more. Only files with a hash in their name can be kept without asking again.
- * This cannot lie in public/: Chrome refuses extensions with a file whose name begins with `_`.
+ * extension, and run one script more: Cloudflare Web Analytics, which Cloudflare adds to the page
+ * and which reports to /cdn-cgi/rum on the same site. Only files with a hash in their name can be
+ * kept without asking again. This cannot lie in public/: Chrome refuses extensions with a file
+ * whose name begins with `_`.
  */
 function websiteHeaders(): Plugin {
   return {
@@ -40,7 +42,7 @@ function websiteHeaders(): Plugin {
       this.emitFile({
         type: 'asset', fileName: '_headers',
         source: `/*
-  Content-Security-Policy: ${policy.extension_pages}
+  Content-Security-Policy: ${policy.extension_pages.replace('script-src ', 'script-src https://static.cloudflareinsights.com ')}
   X-Content-Type-Options: nosniff
 /assets/*
   ! Cache-Control
