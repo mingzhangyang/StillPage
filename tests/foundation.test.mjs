@@ -68,7 +68,7 @@ test('from the page one gets to the sources of the texts and their licence', asy
     for (const [, url] of (await readFile('src/library.ts', 'utf8')).matchAll(/source: '(https:[^']+)'/g)) assert.ok(sources.includes(url), url);
   }
 });
-test('the website can be served by Cloudflare as it is, under the same policy as the extension', async () => {
+test('the website can be served by Cloudflare as it is, under the policy of the extension plus visit statistics', async () => {
   const config = JSON.parse((await readFile('wrangler.jsonc', 'utf8')).replace(/^\s*\/\/.*$/gm, ''));
   assert.equal(config.main, undefined);
   assert.deepEqual(config.routes, [{ pattern: 'page.orangely.xyz', custom_domain: true }]);
@@ -82,7 +82,11 @@ test('the website can be served by Cloudflare as it is, under the same policy as
   for (const f of files) assert.ok((await stat(`${f.parentPath}/${f.name}`)).size < 25 * 1024 ** 2, f.name);
   const rules = (await readFile('dist/app/_headers', 'utf8')).split(/\n(?=\/)/);
   const manifest = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
-  assert.ok(rules[0].startsWith('/*\n') && rules[0].includes(`  Content-Security-Policy: ${manifest.content_security_policy.extension_pages}\n`));
+  const policy = manifest.content_security_policy.extension_pages;
+  assert.ok(!policy.includes('cloudflareinsights'), 'Chrome refuses an extension that runs remote scripts');
+  const website = policy.replace('script-src ', 'script-src https://static.cloudflareinsights.com ');
+  assert.notEqual(website, policy);
+  assert.ok(rules[0].startsWith('/*\n') && rules[0].includes(`  Content-Security-Policy: ${website}\n`));
   assert.match(rules[1], /^\/assets\/\*\n {2}! Cache-Control\n {2}Cache-Control: .*immutable\n$/);
   for (const name of await readdir('dist/app/assets')) assert.match(name, /-[\w-]{8}\.\w+$/, 'kept for a year, so its name has to change with it');
   // Chrome does not load an extension with such a file in it, except for the translations it asks for.
